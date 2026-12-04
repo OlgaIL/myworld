@@ -2950,7 +2950,10 @@ button {
   gap: 10px 14px;
 }
 
-.processing-package-offer__actions button {
+.processing-package-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 42px;
   padding: 10px 16px;
   border: 1px solid #20204f;
@@ -2959,14 +2962,16 @@ button {
   color: #fff;
   font: inherit;
   font-weight: 600;
+  text-decoration: none;
 }
 
-.processing-package-offer__actions button:hover:not(:disabled) {
+.processing-package-button:hover:not(:disabled) {
   background: #fff;
   color: #20204f;
+  text-decoration: none;
 }
 
-.processing-package-offer__actions button:disabled {
+.processing-package-button:disabled {
   cursor: wait;
   opacity: 0.65;
 }
@@ -4197,6 +4202,16 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.gallery__text-actions:has(> .processing-package-button) {
+  flex-wrap: wrap;
+}
+
+.gallery__text-actions > .processing-package-button {
+  min-height: 36px;
+  padding: 8px 12px;
+  border-radius: 10px;
 }
 
 .gallery__open-document {

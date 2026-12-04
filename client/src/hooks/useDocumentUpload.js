@@ -1,18 +1,27 @@
 import { useEffect, useRef, useState } from "react";
 import { prepareImageForUpload } from "../utils/prepareImageForUpload";
-import { processPhoto } from "../services/api";
+import { processingBalance, processSavedPhotosInOrder } from "../utils/processingBudget";
 import { beginUpload, storeUploadItem, getUpload, closeUpload, documentErrorMessage } from "../services/documentsApi";
 import { trackGoal } from "../services/analytics";
 import { DOCUMENT_PAGE_LIMIT, DOCUMENT_UPLOAD_BATCH_LIMIT } from "../../../shared/documentLimits.mjs";
 
-export function useDocumentUpload({user,reloadPhotos,reloadUser,recordUploadAllowed,batchContext,onDocumentCreated,onPageReady,onUploadStarted}) {
+function selectionLimits(selection) {
+  const selectedCount = selection?.items.length ?? 0;
+  const existingCount = selection?.context.existingPages ?? 0;
+  return {
+    exceedsBatchLimit: selectedCount > DOCUMENT_UPLOAD_BATCH_LIMIT,
+    exceedsPageLimit: selection?.mode !== "separate" && selectedCount + existingCount > DOCUMENT_PAGE_LIMIT,
+  };
+}
+
+export function useDocumentUpload({user,reloadPhotos,reloadUser,batchContext,onDocumentCreated,onPageReady,onUploadStarted}) {
   const [selection,setSelection]=useState(null),[uploading,setUploading]=useState(false),[uploadMessage,setUploadMessage]=useState("");
   const [pendingPhotos,setPendingPhotos]=useState([]),[error,setError]=useState("");
   const [activeUpload,setActiveUpload]=useState(null);
   const [session,setSession]=useState(null);
   const inFlight=useRef(false),urls=useRef(new Set());
   useEffect(()=>()=>{for(const url of urls.current)URL.revokeObjectURL(url);urls.current.clear();},[]);
-  const available=Number(user?.totalRemaining||0),unlimited=user?.unlimitedAccess||user?.extendedAccessActive;
+  const balance = processingBalance(user);
   function clearSelection(){if(inFlight.current)return;setSelection(null);setSession(null);setError("");for(const url of urls.current)URL.revokeObjectURL(url);urls.current.clear();}
   function handleUpload(event,context={}){
     const files=Array.from(event.target.files||[]);event.target.value="";
@@ -21,25 +30,28 @@ export function useDocumentUpload({user,reloadPhotos,reloadUser,recordUploadAllo
     const items=files.map((file,index)=>{const url=URL.createObjectURL(file);urls.current.add(url);return {file,url,name:`pending-${crypto.randomUUID()}`,ordinal:index+1};});
     const mode = context.mode || (items.length === 1 ? "separate" : "group");
     const nextSelection={items,mode,context};
-    if(files.length===1)void startUpload(nextSelection);
+    if(files.length===1 && balance>0 && user.processingAllowed!==false)void startUpload(nextSelection);
     else setSelection(nextSelection);
     if(files.length>1)trackGoal("account_batch_selected",{source:batchContext?.source||"cabinet_upload",placement:batchContext?.placement||"cabinet",file_count:files.length});
   }
   function chooseMode(mode){setSelection(s=>({...s,mode}));}
-  function selectionErrors(current){
-    return {
-      balanceError:current&&!unlimited&&current.items.length>available
-        ? `1 фото — 1 обработка. Вы выбрали ${current.items.length} фото, а доступно ${available} обработок. Выберите не больше ${available} фото или пополните баланс.` : "",
-      limitError:current&&(current.items.length>DOCUMENT_UPLOAD_BATCH_LIMIT||current.mode!=="separate"&&current.items.length+(current.context.existingPages||0)>DOCUMENT_PAGE_LIMIT)
-        ? (current.items.length>DOCUMENT_UPLOAD_BATCH_LIMIT?`За одну загрузку можно выбрать до ${DOCUMENT_UPLOAD_BATCH_LIMIT} фото.`:`В одном документе может быть не больше ${DOCUMENT_PAGE_LIMIT} страниц.`) : ""
-    };
+  function removeItem(name) {
+    if (inFlight.current || !selection) return;
+    const selected = selection.items.find(item => item.name === name);
+    if (!selected) return;
+    const items = selection.items.filter(item => item !== selected).map((item, index) => ({...item, ordinal: index + 1}));
+    URL.revokeObjectURL(selected.url);
+    urls.current.delete(selected.url);
+    setSelection(items.length ? { ...selection, items,
+      mode: !selection.context.mode && items.length === 1 ? "separate" : selection.mode } : null);
   }
-  const {balanceError,limitError}=selectionErrors(selection);
+  const {exceedsPageLimit,exceedsBatchLimit}=selectionLimits(selection);
+  const processCount = user?.processingAllowed === false ? 0 : Math.min(selection?.items.length || 0, balance);
   function confirmUpload(){return startUpload(selection);}
   async function startUpload(current){
     if(!current||inFlight.current)return;
-    const errors=selectionErrors(current);
-    if(errors.balanceError||errors.limitError||!recordUploadAllowed){setSelection(current);return;}
+    const limits=selectionLimits(current);
+    if(limits.exceedsBatchLimit||limits.exceedsPageLimit){setSelection(current);return;}
     inFlight.current=true;setUploading(true);setError("");
     setSelection(null);
     const items=current.items.map(i=>({name:i.name,url:i.url,itemId:crypto.randomUUID(),ordinal:i.ordinal,phase:"queued"}));
@@ -64,6 +76,7 @@ export function useDocumentUpload({user,reloadPhotos,reloadUser,recordUploadAllo
         items:prepared.map((i,index)=>({itemId:i.itemId,ordinal:index+1,name:i.file.name,size:i.file.size,mimeType:i.file.type}))};
       try{batch=await beginUpload(body);}catch(startError){batch=await getUpload(body.batchId).catch(()=>null);if(!batch)throw startError;}
       setSession(prev=>({...prev,batchId:batch.batchId}));
+      const savedPages = [];
       for(const [index,item] of prepared.entries()){
         currentItem=item;updateItem(item.name,{phase:"uploading"});
         const uploadLabel=prepared.length===1?"Загружаем фото…":`Загружаем фото ${index+1} из ${prepared.length}…`;
@@ -82,30 +95,41 @@ export function useDocumentUpload({user,reloadPhotos,reloadUser,recordUploadAllo
         }
         batch=stored;const saved=stored.items.find(i=>i.itemId===item.itemId);
         if(!saved?.filename)throw new Error("UPLOAD_CONFIRMATION_UNAVAILABLE");
-        const pageTotal=current.mode==="replace"?current.context.documentPageCount:current.mode==="append"?current.context.existingPages+prepared.length:prepared.length;
-        const processingLabel=current.mode==="separate"?(prepared.length===1?"Обрабатываем фото…":`Обрабатываем фото ${index+1} из ${prepared.length}…`)
-          :`Обрабатываем страницу ${saved.position}${pageTotal?` из ${pageTotal}`:""}…`;
         const pageProgress={pendingName:item.name,url:item.url,documentId:saved.documentId,pageId:saved.photoId,filename:saved.filename};
+        savedPages.push({ ...pageProgress, item, position: saved.position, index });
         setSession(prev=>({...prev,updatedAt:Date.now(),documentId:current.mode==="separate"?null:saved.documentId,
-          items:prev.items.map(i=>i.name===item.name?{...i,filename:saved.filename,pageId:saved.photoId,phase:user.processingAllowed?"processing":"done",status:"uploaded"}:i)}));
-        setActiveUpload({...pageProgress,phase:user.processingAllowed?"processing":"stored",label:user.processingAllowed?processingLabel:"Фотография загружена."});
-        setPendingPhotos(prev=>prev.map(p=>p.name===item.name?{...p,serverName:saved.filename,uploadMessage:user.processingAllowed?processingLabel:"Фотография загружена."}:p));
+          items:prev.items.map(i=>i.name===item.name?{...i,filename:saved.filename,pageId:saved.photoId,phase:"done",status:"uploaded"}:i)}));
+        setActiveUpload({...pageProgress,phase:"stored",label:""});
+        setPendingPhotos(prev=>prev.map(p=>p.name===item.name?{...p,serverName:saved.filename,uploadMessage:"Фото сохранено."}:p));
         if(current.mode!=="separate")onPageReady?.(saved.documentId,saved.photoId,{first:index===0});
-        if(user.processingAllowed){
-          setUploadMessage(processingLabel);
-          const result=await processPhoto(saved.filename);
+      }
+      // A failed recognition request must not leave later selected files unsaved.
+      const [, refreshed] = await Promise.allSettled([reloadPhotos(), reloadUser()]);
+      currentItem = null;
+      const pageTotal=current.mode==="replace"?current.context.documentPageCount:current.mode==="append"?current.context.existingPages+prepared.length:prepared.length;
+      await processSavedPhotosInOrder(savedPages, refreshed.status === "fulfilled" ? refreshed.value : user, {
+        beforePage({item,index,position,...pageProgress}) {
+          currentItem=item;
+          const label=current.mode==="separate"?(prepared.length===1?"Обрабатываем фото…":`Обрабатываем фото ${index+1} из ${prepared.length}…`)
+            :`Обрабатываем страницу ${position}${pageTotal?` из ${pageTotal}`:""}…`;
+          updateItem(item.name,{phase:"processing"});
+          setActiveUpload({...pageProgress,phase:"processing",label});
+          setUploadMessage(label);
+          setPendingPhotos(prev=>prev.map(p=>p.name===item.name?{...p,uploadMessage:label}:p));
+          if(current.mode!=="separate")onPageReady?.(pageProgress.documentId,pageProgress.pageId,{first:false});
+        },
+        async afterPage({item,...pageProgress},result) {
           updateItem(item.name,{phase:"done",status:result.status||"recognized"});
           if(result.status==="processed"){
             trackGoal("account_upload_success",{source:"cabinet_upload",...(prepared.length>1?{file_count:prepared.length,batch_source:batchContext?.source||"cabinet_upload",batch_placement:batchContext?.placement||"cabinet"}:{})});
             try{const ordinal=Number(sessionStorage.getItem("word2you_post_auth_follow_up")||0);if(ordinal>0){sessionStorage.removeItem("word2you_post_auth_follow_up");trackGoal("post_auth_follow_up_processing_success",{source:"post_auth_next_step",processing_ordinal:ordinal});}}catch{ /* Optional analytics storage. */ }
           }
+          setActiveUpload({...pageProgress,phase:"stored",label:""});
+          await Promise.allSettled([reloadPhotos(),reloadUser()]);
+          setPendingPhotos(prev=>prev.filter(p=>p.name!==item.name));
         }
-        setPendingPhotos(prev=>prev.filter(p=>p.name!==item.name));
-        await Promise.all([reloadPhotos(),reloadUser()]);
-        setActiveUpload({...pageProgress,phase:"stored",label:user.processingAllowed?"Показываем результат…":""});
-      }
+      });
       batch=await closeUpload(batch.batchId);finished=true;
-      await Promise.all([reloadPhotos(),reloadUser()]);
       if(!onPageReady&&current.mode!=="separate"&&batch.targetDocumentId)onDocumentCreated?.(batch.targetDocumentId);
     }catch(uploadError){
       const message=documentErrorMessage(uploadError);setError(message);
@@ -114,10 +138,10 @@ export function useDocumentUpload({user,reloadPhotos,reloadUser,recordUploadAllo
     finally{
       if(batch&&!finished)await closeUpload(batch.batchId).catch(()=>{});
       await Promise.allSettled([reloadPhotos(),reloadUser()]);
-      setSession(prev=>prev?{...prev,active:false,items:prev.items.map(i=>["queued","preparing","uploading"].includes(i.phase)?{...i,phase:"not_started"}:i)}:prev);
+      setSession(prev=>prev?{...prev,active:false,items:prev.items.map(i=>["queued","preparing","uploading","processing"].includes(i.phase)?{...i,phase:i.filename?"done":"not_started"}:i)}:prev);
       setPendingPhotos([]);
       setActiveUpload(null);setUploading(false);setUploadMessage("");inFlight.current=false;
     }
   }
-  return {selection,uploading,uploadMessage,pendingPhotos,activeUpload,session,error,balanceError,limitError,pageLimit:DOCUMENT_PAGE_LIMIT,handleUpload,chooseMode,confirmUpload,clearSelection};
+  return {selection,uploading,uploadMessage,pendingPhotos,activeUpload,session,error,processCount,balance,exceedsPageLimit,exceedsBatchLimit,pageLimit:DOCUMENT_PAGE_LIMIT,batchLimit:DOCUMENT_UPLOAD_BATCH_LIMIT,handleUpload,chooseMode,confirmUpload,clearSelection,removeItem};
 }

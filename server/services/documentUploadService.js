@@ -6,7 +6,6 @@ import { userUploadsDir } from "../config/paths.js";
 import { DOCUMENT_PAGE_LIMIT, DOCUMENT_UPLOAD_BATCH_LIMIT } from "../config/documentLimits.js";
 import { createPhoto } from "../repositories/photosRepository.js";
 import { loadDocuments, lockDocumentRows } from "../repositories/documentsRepository.js";
-import { getUserProductAccess } from "../utils/photos.js";
 import { getProcessingPipelineForUser } from "./processingPipelineService.js";
 import { assertDocumentsIdle, documentId, pageId, expectedVersion, documentRefusal, runDocumentOperation } from "./documentService.js";
 import { deletePhotosForUser } from "./photoDeletionService.js";
@@ -48,11 +47,6 @@ async function currentUser(client, userId) {
   if (!user) throw documentRefusal("UNAUTHORIZED", 401);
   return user;
 }
-function assertBudget(user, count) {
-  const access = getUserProductAccess(user, Number(user.records_processed_total || 0));
-  if (!access.unlimitedAccess && !access.extendedAccessActive && access.totalRemaining < count)
-    throw Object.assign(documentRefusal("INSUFFICIENT_PROCESSING_BALANCE"), { available: access.totalRemaining, selected: count });
-}
 async function loadBatch(client, userId, id, { lock = false } = {}) {
   const batch = (await client.query(`select * from document_upload_batches where id=$1 and user_id=$2${lock ? " for update" : ""}`,
     [id, userId])).rows[0];
@@ -85,8 +79,7 @@ export async function getDocumentUpload(userId, id) {
 export async function beginDocumentUpload(userId, body) {
   const id = documentId(body?.batchId), request = selection(body);
   await runDocumentOperation(userId, id, "upload-start", request, async client => {
-    const user = await currentUser(client, userId);
-    assertBudget(user, request.items.length);
+    await currentUser(client, userId);
     if (request.targetDocumentId) {
       const rows = await lockDocumentRows(client, userId, [request.targetDocumentId]);
       if (!rows.length) throw documentRefusal("DOCUMENT_NOT_FOUND", 404);
@@ -131,7 +124,6 @@ export async function storeDocumentUploadItem(userId, batchId, itemId, file) {
       assertActive(batch);
       if (item.state !== "pending") throw documentRefusal("UPLOAD_ITEM_CLOSED");
       if (item.mime_type !== file.mimetype || Number(item.size) !== file.buffer.length) throw documentRefusal("UPLOAD_ITEM_CONTENT_CHANGED");
-      assertBudget(user, 1);
       let replacement;
       if (batch.target_document_id) {
         const [target] = await lockDocumentRows(client, userId, [batch.target_document_id]);

@@ -58,5 +58,8 @@ test("always returns an offer when all processing access is exhausted", () => {
 
   assert.equal(offer.trigger, "limit_reached");
   assert.equal(offer.id, "start");
+  assert.equal(getPackageOfferCopy(offer).title, "Обработки закончились");
   assert.match(getPackageOfferCopy(offer).text, /20 обработок за 99 ₽/);
+  const afterStart = getProcessingPackageOffer({ totalRemaining: 0, startPackageUsed: true });
+  assert.equal(getPackageOfferCopy(afterStart).title, "Обработки закончились");
 });

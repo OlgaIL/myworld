@@ -1,5 +1,6 @@
 import { memo } from "react";
-import { getAiUnavailableMessage, getPhotoStatusMeta } from "../constants/documentStatuses";
+import { Link } from "react-router-dom";
+import { getAiUnavailableMessage, getPhotoStatusMeta, NO_PROCESSING_CREDITS_MESSAGE, NO_PROCESSING_CREDITS_STATUS } from "../constants/documentStatuses";
 import { getImprovementRequestStatusMeta } from "../constants/improvementRequestStatuses";
 import HourglassIcon from "./HourglassIcon";
 import { DocumentUploadProgress } from "./DocumentUploadProgress";
@@ -73,6 +74,7 @@ function PhotoCard({
   const hasReadableText = Boolean(readableText.trim());
   const canOpenDocument = !isPendingUpload && Boolean(info) && (hasReadableText || Boolean(photo.documentId));
   const busyReason = photo.uploadView?.reason || "";
+  const waitingForCredits = photo.waitingForCredits && !busyReason;
   const displayPageCount=Math.max(pageCount,photo.uploadView?.expected||0);
   const incompleteUpload=Boolean(photo.uploadView?.notUploaded||photo.uploadView?.rows.some(p=>p.placeholder));
   const canDeleteFromContent = !isPendingUpload && !busyReason && (info?.status === "no_text" || info?.status === "error");
@@ -114,7 +116,7 @@ function PhotoCard({
           <p className="gallery__status-badge gallery__status-badge--processing">
             Загружается
           </p>
-        ) : photo.uploadView?.active ? <p className="gallery__status-badge gallery__status-badge--processing">Загружается</p> : incompleteUpload ? <p className="gallery__status-badge gallery__status-badge--error">Загружено не полностью</p> : statusMeta && (
+        ) : photo.uploadView?.active ? <p className="gallery__status-badge gallery__status-badge--processing">Загружается</p> : incompleteUpload ? <p className="gallery__status-badge gallery__status-badge--error">Загружено не полностью</p> : waitingForCredits ? <p className="gallery__status-badge gallery__status-badge--warning">{info?.status==="uploaded"?NO_PROCESSING_CREDITS_STATUS:"Часть фото ждёт обработки"}</p> : statusMeta && (
           <p className={`gallery__status-badge ${statusMeta.badgeClassName}`}>
             {statusMeta.label}
           </p>
@@ -130,7 +132,10 @@ function PhotoCard({
       <div className="gallery__body">
         <div className="gallery__content">
           {photo.uploadView&&<DocumentUploadProgress view={photo.uploadView} compact/>}
-          {!isPendingUpload&&["uploaded","processing"].includes(info?.status)&&<><h4>{info.title||"Название загружается…"}</h4><p>{info.status==="processing"?"Обрабатываем фото…":"Фотография загружена. Обработка ещё не завершена."}</p></>}
+          {!isPendingUpload && ["uploaded", "processing"].includes(info?.status) && <>
+            <h4>{info.title || (info.status === "processing" ? "Название загружается…" : "Фото сохранено")}</h4>
+            {!waitingForCredits && <p>{info.status === "processing" ? "Обрабатываем фото…" : "Обработка ещё не запущена."}</p>}
+          </>}
           {isPendingUpload && (
             <>
               <h4>Загружается новая запись…</h4>
@@ -210,7 +215,9 @@ function PhotoCard({
             </>
           )}
 
-          {(canOpenDocument || canDeleteFromContent) && (
+          {waitingForCredits && <p>{NO_PROCESSING_CREDITS_MESSAGE}</p>}
+
+          {(canOpenDocument || canDeleteFromContent || waitingForCredits) && (
             <div className="gallery__text-section">
               <div className="gallery__text-actions">
                 {canOpenDocument && (
@@ -242,6 +249,7 @@ function PhotoCard({
                     Удалить
                   </button>
                 )}
+                {waitingForCredits && <Link className="processing-package-button" to="/packages" onClick={event=>event.stopPropagation()}>Пополнить пакет</Link>}
               </div>
             </div>
           )}
@@ -286,6 +294,7 @@ function arePhotoCardPropsEqual(prev, next) {
     prev.photo?.url === next.photo?.url &&
     prev.photo?.isPendingUpload === next.photo?.isPendingUpload &&
     prev.photo?.uploadView === next.photo?.uploadView &&
+    prev.photo?.waitingForCredits === next.photo?.waitingForCredits &&
     prev.pageCount === next.pageCount &&
     prev.info === next.info &&
     prev.uploadMessage === next.uploadMessage &&

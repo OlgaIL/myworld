@@ -33,25 +33,22 @@ export function getPackageOfferCopy(offer) {
     return null;
   }
 
-  const isStart = offer.id === "start";
-
   if (offer.remaining === 0) {
     return {
-      title: isStart ? "Бесплатные обработки закончились" : "Обработки закончились",
-      text: `Добавьте ${offer.amount} обработок за ${offer.price} ₽ и продолжайте работу.`,
+      title: "Обработки закончились",
+      text: `Добавьте ${offer.amount} обработок за ${offer.price} ₽, чтобы распознавать текст на фото.`,
       action: `Продолжить за ${offer.price} ₽`
     };
   }
 
-  const isFree = offer.balanceKind === "free";
   const title = offer.remaining === 1
-    ? `Осталась последняя ${isFree ? "бесплатная " : ""}обработка`
-    : `Осталось ${offer.remaining} ${isFree ? "бесплатные " : ""}обработки`;
+    ? "Осталась последняя обработка"
+    : `Осталось ${offer.remaining} обработки`;
 
   return {
     title,
     text: offer.remaining === 1
-      ? "Пополните баланс сейчас, чтобы следующая загрузка не остановилась."
+      ? "Пополните баланс сейчас, чтобы обработать следующие фото."
       : "Чтобы продолжить работу без перерыва, можно заранее пополнить баланс.",
     action: `Купить ${offer.amount} обработок за ${offer.price} ₽`
   };

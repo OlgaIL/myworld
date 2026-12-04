@@ -368,14 +368,21 @@ test("multi-page documents: migration, ownership, structure, receipts and deleti
       assert.equal(r.status,200);assert.equal((await detail(user,l.documentId)).pages[0].pageId,id);
     });
 
-    await t.test("batch budget is checked for the whole selection before creating any session, photo or file", async () => {
-      const user=await owner();await query("update users set free_processing_limit=2 where id=$1",[user.id]);
-      const before=await fs.readdir(userUploadsDir),body=uploadBody();
-      const result=await beginUpload(user,body);
-      assert.equal(result.status,409);assert.equal(result.data.error,"INSUFFICIENT_PROCESSING_BALANCE");assert.equal(result.data.available,2);assert.equal(result.data.selected,3);
-      for(const table of ["photos","documents","document_upload_batches","document_operations"])
-        assert.equal((await query(`select 1 from ${table} where user_id=$1`,[user.id])).rowCount,0);
-      assert.deepEqual(await fs.readdir(userUploadsDir),before);
+    await t.test("the full selection is saved even when the processing balance is zero", async () => {
+      const user=await owner(),body=uploadBody();
+      await query("update users set free_processing_limit=0 where id=$1",[user.id]);
+      assert.equal((await beginUpload(user,body)).status,200);
+      for(const index of [0,1,2]) assert.equal((await uploadItem(user,body,index)).status,200);
+      const finished=await closeUpload(user,body);
+      assert.equal(finished.status,200);
+      assert.equal(finished.data.state,"completed");
+      const saved=await detail(user,finished.data.targetDocumentId);
+      assert.deepEqual(saved.document.statusCounts,{uploaded:3});
+      assert.deepEqual(saved.pages.map(p=>p.pageId),finished.data.items.map(i=>i.photoId));
+      const denied=await request(user,`/api/photos/${saved.pages[0].filename}/process`,{method:"POST",body:{}});
+      assert.equal(denied.status,403);
+      assert.equal(denied.data.error,"USER_RECORD_LIMIT_REACHED");
+      assert.equal((await query("select records_processed_total from users where id=$1",[user.id])).rows[0].records_processed_total,0);
     });
 
     await t.test("group uploads preserve declared order despite reverse arrival and block structural edits until finish", async () => {

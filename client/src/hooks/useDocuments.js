@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { listDocuments, deleteDocuments } from "../services/documentsApi";
 import { getPhotoUrl } from "../services/api";
 import { documentUploadView } from "../utils/documentUploadProgress";
+import { processingBalance } from "../utils/processingBudget";
 
-export function archiveDocumentPhotos(documents,photos,session=null) {
+export function archiveDocumentPhotos(documents,photos,session=null,user=null) {
   if(!documents)return [];
   const byName=new Map(photos.map(p=>[p.name,p]));
   return documents.map(doc=>{
@@ -11,7 +12,8 @@ export function archiveDocumentPhotos(documents,photos,session=null) {
     const counts=doc.statusCounts||{};
     const status=counts.processing?"processing":counts.processed===doc.pageCount?"processed":counts.processed||counts.recognized?"recognized":Object.keys(counts)[0]||"uploaded";
     const progress=documentUploadView(doc,(doc.searchPages||[]).map(p=>({...p,status:p.status||byName.get(p.filename)?.status})),session);
-    return {...cover,...doc,uploadView:progress,name:`d-${doc.id}`,documentId:doc.id,coverName:doc.coverFilename,url:doc.coverUrl||cover.url||getPhotoUrl(doc.coverFilename),
+    const waitingForCredits = Boolean(user && processingBalance(user)===0 && counts.uploaded && !progress.active);
+    return {...cover,...doc,uploadView:progress,waitingForCredits,name:`d-${doc.id}`,documentId:doc.id,coverName:doc.coverFilename,url:doc.coverUrl||cover.url||getPhotoUrl(doc.coverFilename),
       status,createdAt:doc.archiveAt,searchText:doc.searchPages?.map(p=>[p.title,p.summary,p.text,p.cleanText,...(p.tags||[])].join(" ")).join(" ")||""};
   });
 }

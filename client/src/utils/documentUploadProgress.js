@@ -15,7 +15,7 @@ export function documentUploadView(doc, pages = [], session = null) {
   const rows = pages.map(page => {
     const item = items.find(i => i.filename === page.filename || (i.pageId || i.photoId) === page.pageId);
     const phase = item?.phase;
-    const status = completeStatuses.has(page.status) || page.status === "error" ? page.status
+    const status = completeStatuses.has(page.status) || page.status === "error" || page.status === "processing" ? page.status
       : phase === "processing" && local?.active ? "processing"
       : phase === "done" ? item.status || page.status : page.status;
     return { ...page, status, uploadPhase: phase, uploadMessage: completeStatuses.has(status)||status==="error"?null:item?.message, previewUrl: item?.url };

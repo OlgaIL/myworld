@@ -64,10 +64,13 @@
 .multipage-document__embedded .document-page { padding: 0; }
 .multipage-document__embedded .document-page__layout { margin-top: 12px; }
 .multipage-document__message { margin: 16px 0; color: #475467; }
-.document-upload-modes label { display: block; margin: 12px 0; }
+.document-upload-modes label { display: flex; align-items: baseline; gap: 4px; margin: 12px 0; }
 .document-upload-thumbnails { display: flex; flex-wrap: wrap; gap: 12px; margin: 18px 0; }
-.document-upload-thumbnails figure { margin: 0; text-align: center; font-size: 13px; }
+.document-upload-thumbnails figure { position: relative; margin: 0; text-align: center; font-size: 13px; }
 .document-upload-thumbnails img { display: block; width: 76px; height: 98px; object-fit: contain; border: 1px solid #e4e7ec; border-radius: 8px; }
+.document-upload-thumbnail-remove { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; padding: 0; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #344054; font-size: 20px; line-height: 1; cursor: pointer; }
+.document-upload-notice { padding: 10px 12px; border-radius: 8px; background: #f4f6fa; }
+.document-upload-page-limit--exceeded { color: #b42318; }
 .document-archive-choice { display: flex; align-items: baseline; gap: 10px; margin: 14px 0; }
 .document-merge-order { list-style: none; padding: 0; }
 .document-merge-order li { display: grid; grid-template-columns: 44px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid #e4e7ec; }

@@ -256,7 +256,7 @@ export function processPhoto(id) {
     .then((res) => res.data)
     .catch((err) => {
       if (err.response) {
-        throw new Error("Ошибка запуска обработки");
+        throw Object.assign(new Error("Ошибка запуска обработки"), { response: err.response });
       }
 
       throw new Error("Сервер недоступен");

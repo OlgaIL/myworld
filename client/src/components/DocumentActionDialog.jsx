@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import "./ArchiveBulkActions.css";
 
-export default function DocumentActionDialog({title,children,onClose,footer,busy=false,scrollBody=false}) {
+export default function DocumentActionDialog({title,children,onClose,footer,busy=false,scrollBody=false,bodyLabel="Список документов из архива"}) {
   const ref=useRef(null);
   useEffect(()=>{const previous=document.activeElement;ref.current?.focus();return()=>previous?.focus();},[]);
   return <div className="confirm-modal" onClick={()=>{if(!busy)onClose();}} onKeyDown={event=>{
@@ -13,6 +13,6 @@ export default function DocumentActionDialog({title,children,onClose,footer,busy
       else if(!event.shiftKey&&document.activeElement===nodes.at(-1)){event.preventDefault();nodes[0].focus();}
     }
   }}><section className={`confirm-modal__content archive-delete-dialog${scrollBody?" document-action-dialog--scroll-body":""}`} role="dialog" aria-modal="true" aria-label={title} ref={ref} tabIndex={-1} onClick={e=>e.stopPropagation()}>
-    <h3 className="confirm-modal__title">{title}</h3>{scrollBody?<div className="document-action-dialog__body" role="region" aria-label="Список документов из архива" tabIndex={0}>{children}</div>:children}<div className="confirm-modal__actions">{footer}</div>
+    <h3 className="confirm-modal__title">{title}</h3>{scrollBody?<div className="document-action-dialog__body" role="region" aria-label={bodyLabel} tabIndex={0}>{children}</div>:children}<div className="confirm-modal__actions">{footer}</div>
   </section></div>;
 }

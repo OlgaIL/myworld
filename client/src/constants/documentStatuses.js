@@ -1,5 +1,7 @@
 export const AI_UNAVAILABLE_MESSAGE = "Описание и оформление временно недоступны. Обработка не списана. Попробуйте повторить обработку.";
 export const AI_CONNECTION_UNAVAILABLE_MESSAGE = "Текст распознан. Из-за проблем со связью описание и оформление временно недоступны. Обработка не списана. Повторите обработку немного позже.";
+export const NO_PROCESSING_CREDITS_STATUS = "Фото сохранено · без обработки";
+export const NO_PROCESSING_CREDITS_MESSAGE = "Доступно 0 обработок. После пополнения пакета сможете распознать текст на сохранённых фото.";
 
 export function getAiUnavailableMessage(error) {
   const connectionFailure = typeof error === "string"

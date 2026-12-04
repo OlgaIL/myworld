@@ -1,5 +1,5 @@
 import { cloneElement, useCallback, useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import DocumentPage from "./DocumentPage";
 import DocumentActionDialog from "./DocumentActionDialog";
 import DocumentPageNavigation from "./DocumentPageNavigation";
@@ -10,8 +10,9 @@ import { getPhotoUrl, processPhoto, setPhotoCorrectionApplied } from "../service
 import * as api from "../services/documentsApi";
 import { combineDocumentCopy } from "../utils/documentCopy";
 import { getDocumentDisplayTitle } from "../utils/documentTitle";
-import { getPhotoStatusMeta } from "../constants/documentStatuses";
+import { getPhotoStatusMeta, NO_PROCESSING_CREDITS_MESSAGE, NO_PROCESSING_CREDITS_STATUS } from "../constants/documentStatuses";
 import { documentUploadView } from "../utils/documentUploadProgress";
+import { processingBalance, processSavedPhotosInOrder } from "../utils/processingBudget";
 import { DocumentUploadProgress, PendingDocumentPage } from "./DocumentUploadProgress";
 import "./MultipageDocument.css";
 
@@ -28,16 +29,19 @@ function GroupPage({page,user,embedded,onOpenImage,onBack,reload,onReport,tab,on
   const changeTab=useCallback(value=>onTab(page.filename,value),[onTab,page.filename]);
   async function act(action){if(working)return;setWorking(true);setError("");try{await action();await reload();}catch(e){setError(api.documentErrorMessage(e));}finally{setWorking(false);}}
   const noText=Boolean(processingMessage)||["error","no_text","uploaded","processing"].includes(page.status)&&!(page.cleanText||page.text||"").trim();
+  const saved=page.status==="uploaded";
+  const waitingForCredits=saved&&processingBalance(user)===0;
+  const info=saved&&!page.title?.trim()?{...page,title:"Фото сохранено",displayTitle:"Фото сохранено"}:page;
   useEffect(()=>{if(noText)onReport(page.filename,{id:"text",text:"",formattedAvailable:false,pending:false});},[noText,onReport,page.filename]);
   const reloadImprovement=improvement.reloadRequest;
   useEffect(()=>{const timer=setInterval(reloadImprovement,20000);return()=>clearInterval(timer);},[reloadImprovement]);
-  const textOverride=noText?<section className="document-page__text"><p role={processingMessage||page.status==="processing"?"status":undefined} aria-live="polite">{processingMessage||page.status==="processing"?"Обрабатываем фото…":page.status==="no_text"?"На фото не найден текст.":page.status==="uploaded"?"Фотография загружена. Обработка ещё не запущена.":"Не удалось обработать страницу."}</p>
+  const textOverride=noText?<section className="document-page__text"><p role={processingMessage||page.status==="processing"?"status":undefined} aria-live="polite">{processingMessage||page.status==="processing"?"Обрабатываем фото…":page.status==="no_text"?"На фото не найден текст.":saved?(waitingForCredits?NO_PROCESSING_CREDITS_MESSAGE:"Фото сохранено. Обработка ещё не запущена."):"Не удалось обработать страницу."}</p>
     {page.uploadMessage&&<p className="document-improvement__error">{page.uploadMessage}</p>}
     {["error","no_text"].includes(page.status)&&<p>Обработка не списана.</p>}
     {error&&<p className="document-improvement__error" role="alert">{error}</p>}
-    <div className="multipage-preview__actions">{["error","uploaded"].includes(page.status)&&<button className="document-improvement__button" disabled={working||blocked} onClick={()=>act(()=>processPhoto(page.filename))}>{working?"Обрабатываем…":"Повторить обработку"}</button>}
+    <div className="multipage-preview__actions">{waitingForCredits?<Link className="processing-package-button" to="/packages">Пополнить пакет</Link>:(page.status==="error"||saved)&&<button className="document-improvement__button" disabled={working||blocked||user.processingAllowed===false} onClick={()=>act(()=>processPhoto(page.filename))}>{working?"Обрабатываем…":saved?"Обработать фото":"Повторить обработку"}</button>}
       {["error","no_text"].includes(page.status)&&<button className="document-page__back" disabled={working||blocked} onClick={()=>onReplace(page)}>Заменить фото</button>}</div></section>:undefined;
-  return <><DocumentPage photo={{...page,name:page.filename,url:page.url||getPhotoUrl(page.filename)}} info={page} embedded={embedded} metaActions={metaActions} sideFooter={sideFooter}
+  return <><DocumentPage photo={{...page,name:page.filename,url:page.url||getPhotoUrl(page.filename)}} info={info} embedded={embedded} metaActions={metaActions} sideFooter={sideFooter}
     previewBusy={Boolean(processingMessage)||page.status==="processing"||working}
     onBack={onBack} onOpenImage={onOpenImage} copiedMap={copiedMap} onCopy={copyText} isAuthenticated
     packageRemaining={Number(user.packageRemaining||0)} giftRemaining={Number(user.giftRemaining||0)} tableTrialAvailable={Boolean(user.tableTrialAvailable)}
@@ -66,6 +70,7 @@ export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPh
   const data=isDraft&&upload.session?{document:{id:"upload",archiveAt:new Date().toISOString(),structureVersion:"1",pageLimit:upload.pageLimit,
     availableActions:{delete:false,append:false}},pages:[]}:loadedData;
   const [dialog,setDialog]=useState(null),[draft,setDraft]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
+  const [resumingPageId,setResumingPageId]=useState(null);
   const [tabs,setTabs]=useState({}),[reports,setReports]=useState({});
   const [archive,setArchive]=useState([]),[archiveIds,setArchiveIds]=useState([]);
   const [archiveAddedPages,setArchiveAddedPages]=useState([]);
@@ -103,21 +108,41 @@ export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPh
   },[activeDocumentId,anchorPageId,search,progressPageId,progressPendingName,pageIds,upload.session?.items]);
   if(!data)return <main className="document-page"><button className="document-page__back" onClick={onBack}>Назад к списку</button><p>{isDraft?"Сведения о выбранных фотографиях доступны только во вкладке, где началась загрузка. Проверьте документ в архиве.":loadError||"Загружаем документ…"}</p>{loadError&&<button className="document-page__back" onClick={()=>refresh().catch(e=>setLoadError(api.documentErrorMessage(e)))}>Повторить</button>}</main>;
   const {document:doc}=data;
-  const pageProcessing=page=>progress?.filename===page.filename&&(progress.phase==="processing"
+  const pageProcessing=page=>page.pageId===resumingPageId||progress?.filename===page.filename&&(progress.phase==="processing"
     ||progress.phase==="stored"&&progress.label&&["uploaded","processing"].includes(page.status));
   const uploadView=documentUploadView(doc,data.pages,upload.session);
   const rows=uploadView.rows;
   const pages=rows.filter(page=>!page.placeholder).map(page=>pageProcessing(page)?{...page,status:"processing"}:page);
-  const processingMessage=page=>pageProcessing(page)?progress.label:undefined;
+  const processingMessage=page=>pageProcessing(page)?"Обрабатываем фото…":undefined;
   const uploadFooterMessage=progress?.documentId===doc.id?"":upload.uploadMessage;
   const blocked=busy||upload.uploading||!doc.availableActions.delete;
   const blockedHint=upload.uploading?"Дождитесь окончания загрузки.":busy?"Дождитесь завершения действия.":uploadView.reason;
   const singleLayout=rows.length===1&&!uploadView.visible;
   const processed=pages.filter(p=>p.status==="processed").length;
+  const remainingPages=pages.filter(p=>p.status==="uploaded");
+  const balance=processingBalance(user);
   const available=pages.filter(p=>reports[p.filename]?.text?.trim());
   const missing=available.length!==pages.length;
   const copyPending=pages.some(p=>reports[p.filename]?.pending);
   const status=getPhotoStatusMeta(pages.some(p=>p.status==="processing")?"processing":processed===pages.length?"processed":"recognized");
+  const displayTitle=(info,fallback)=>info.status==="uploaded"&&!info.title?.trim()
+    ? "Фото сохранено"
+    : getDocumentDisplayTitle(info,fallback);
+  async function resumeProcessing(){
+    if(blocked)return;
+    setBusy(true);setError("");
+    try{
+      await processSavedPhotosInOrder(remainingPages,await reloadUser(),{
+        beforePage:page=>setResumingPageId(page.pageId),
+        afterPage:()=>refresh()
+      });
+    }catch(e){setError(api.documentErrorMessage(e));}
+    finally{
+      await Promise.allSettled([refresh(),reloadPhotos(),reloadUser()]);
+      setResumingPageId(null);
+      setBusy(false);
+    }
+  }
   function open(kind,extra={}){setError("");setDialog({kind,operationId:crypto.randomUUID(),version:doc.structureVersion,...extra});}
   function chooseFiles(mode="append",page){
     inputContext.current={mode,targetDocumentId:doc.id,expectedVersion:doc.structureVersion,documentPageCount:pages.length,...(page?{pageId:page.pageId}:{existingPages:pages.length})};
@@ -163,23 +188,28 @@ export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPh
   }
   const appendButton=<span className="document-upload-disabled" title={blockedHint||undefined}><button className="document-page__back multipage-preview__layered" disabled={blocked||!doc.availableActions.append} aria-describedby={blockedHint?"document-upload-blocked":undefined} onClick={()=>open("append")}>+ Добавить страницы</button></span>;
   const fab=<button className="fab-upload" disabled={blocked||!doc.availableActions.append} aria-label="Добавить страницы" aria-describedby={blockedHint?"document-upload-blocked":undefined} title={blockedHint||"Добавить страницы"} onClick={()=>open("append")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>;
-  const useFallback=pages.length===1&&!name.startsWith("d-")&&fallback&&!processingMessage(pages[0]);
+  const useFallback=pages.length===1&&pages[0].status!=="uploaded"&&!name.startsWith("d-")&&fallback&&!processingMessage(pages[0]);
   const content=singleLayout?(useFallback?cloneElement(fallback,{metaActions:appendButton}):<GroupPage page={pages[0]} user={user} blocked={blocked} embedded={false} onBack={onBack} onOpenImage={onOpenImage} reload={reload}
     onReport={onReport} onTab={onTab} tab={tabs[pages[0].filename]} initialTab={initialTextTab} autoRestoreTables={autoRestoreTables} metaActions={appendButton} onReplace={page=>open("replace",{page})} processingMessage={processingMessage(pages[0])}/>):
     <main className="document-page"><button className="document-page__back" onClick={onBack}>Назад к списку</button>
       <div className="document-page__meta multipage-preview__meta"><div className="document-page__meta-details"><p className="gallery__date">{new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"short",year:"numeric"}).format(new Date(doc.archiveAt))}</p>
         <p className={`gallery__status-badge ${uploadView.active?"gallery__status-badge--processing":status.badgeClassName}`}>{uploadView.active?"Загружается":processed===rows.length?status.label:pages.some(p=>p.status==="processing")?status.label:"Готово частично"}</p><span className="multipage-preview__page-count">{pageCount(rows.length)}</span></div><div className="document-page__meta-actions">{appendButton}</div></div>
-      <section className="document-page__content multipage-preview__heading"><div className="multipage-preview__title-row"><h2>{getDocumentDisplayTitle({...doc,status:pages[0]?.status},"Название загружается…")}</h2><CopyAllButton disabled={blocked||!pages.length} copied={Boolean(copyAllMap.all)} onClick={openCopy} label={missing?"Скопировать доступный текст":"Скопировать всё"}/></div><p className="document-page__summary">{doc.summary}</p></section>
+      <section className="document-page__content multipage-preview__heading"><div className="multipage-preview__title-row"><h2>{displayTitle({...doc,status:pages[0]?.status},"Название загружается…")}</h2><CopyAllButton disabled={blocked||!pages.length} copied={Boolean(copyAllMap.all)} onClick={openCopy} label={missing?"Скопировать доступный текст":"Скопировать всё"}/></div><p className="document-page__summary">{doc.summary}</p></section>
       {pages.length>1&&<div className="multipage-preview__actions"><button className="document-page__back" disabled={blocked} onClick={()=>{setDraft([...pages]);open("order");}}>Изменить порядок страниц</button><button className="document-page__back" disabled={blocked} onClick={()=>open("split")}>Разделить на документы</button></div>}
       <DocumentUploadProgress view={{...uploadView,reason:blockedHint}}/>
       {loadError&&<p role="alert" className="document-improvement__error">Не удалось обновить статусы. {loadError}</p>}
       {!uploadView.visible&&<p className="multipage-preview__counts">Загружено: {pages.length}, обработано: {processed}.</p>}
+      {!upload.uploading&&resumingPageId&&<p role="status">Обрабатываем оставшиеся страницы…</p>}
+      {!upload.uploading&&!resumingPageId&&remainingPages.length>0&&<div className="multipage-preview__actions">
+        <span>Ожидают обработки: {remainingPages.length}.</span>
+        {balance===0?<Link className="processing-package-button" to="/packages">Пополнить пакет</Link>:<button className="document-page__back" disabled={blocked||user.processingAllowed===false} onClick={resumeProcessing}>Обработать оставшиеся</button>}
+      </div>}
       <div className="document-navigation-layout">
-      <DocumentPageNavigation pages={rows.map((page,index)=>({id:`document-page-${page.pageId}`,title:page.placeholder?`Страница ${index+1}: загрузка`:getDocumentDisplayTitle(page,`Страница ${index+1}`)}))}/>
+      <DocumentPageNavigation pages={rows.map((page,index)=>({id:`document-page-${page.pageId}`,title:page.placeholder?`Страница ${index+1}: загрузка`:displayTitle(page,`Страница ${index+1}`)}))}/>
       <div className="document-navigation-layout__pages">
       {rows.map((row,index)=>{const page=pages.find(p=>p.pageId===row.pageId)||row;return page.placeholder?<PendingDocumentPage key={page.pageId} page={page} index={index} total={rows.length}/>:<section className="multipage-preview__page" key={page.pageId} id={`document-page-${page.pageId}`}>
-        <header className="multipage-preview__page-header">{index>0&&<div className="multipage-preview__page-description"><h3>{getDocumentDisplayTitle(page,`Страница ${index+1}`)}</h3>{page.summary&&<p className="document-page__summary">{page.summary}</p>}</div>}<div className="multipage-preview__page-tools"><strong>Страница {index+1} из {rows.length}</strong>{pages.length>1&&<button className="archive-action archive-action--link" disabled={blocked} onClick={()=>open("extract",{page,number:index+1})}>Убрать из документа</button>}</div></header>
-        <div className="multipage-document__added-status" role="status"><span className={`gallery__status-badge ${getPhotoStatusMeta(page.status)?.badgeClassName||""}`}>{getPhotoStatusMeta(page.status)?.label||page.status}</span>{(page.addedFromArchive||archiveAddedPages.includes(page.pageId))&&<><span className="gallery__status-badge gallery__status-badge--processed">✓ Добавлена из архива</span><span>Обработки не списаны.</span></>}</div>
+        <header className="multipage-preview__page-header">{index>0&&<div className="multipage-preview__page-description"><h3>{displayTitle(page,`Страница ${index+1}`)}</h3>{page.summary&&<p className="document-page__summary">{page.summary}</p>}</div>}<div className="multipage-preview__page-tools"><strong>Страница {index+1} из {rows.length}</strong>{pages.length>1&&<button className="archive-action archive-action--link" disabled={blocked} onClick={()=>open("extract",{page,number:index+1})}>Убрать из документа</button>}</div></header>
+        <div className="multipage-document__added-status" role="status"><span className={`gallery__status-badge ${getPhotoStatusMeta(page.status)?.badgeClassName||""}`}>{page.status==="uploaded"&&balance===0&&!upload.uploading?NO_PROCESSING_CREDITS_STATUS:getPhotoStatusMeta(page.status)?.label||page.status}</span>{(page.addedFromArchive||archiveAddedPages.includes(page.pageId))&&<><span className="gallery__status-badge gallery__status-badge--processed">✓ Добавлена из архива</span><span>Обработки не списаны.</span></>}</div>
         <div className="multipage-document__embedded"><GroupPage page={page} user={user} blocked={blocked} embedded onBack={onBack} onOpenImage={onOpenImage} reload={reload} onReport={onReport} onTab={onTab} tab={tabs[page.filename]} initialTab={initialTextTab==="tables"&&(data.anchorPageId?page.pageId===data.anchorPageId:index===0)?"tables":"text"} autoRestoreTables={false} onReplace={page=>open("replace",{page})} processingMessage={processingMessage(page)} sideFooter={index===rows.length-1?<CopyAllButton disabled={blocked} copied={Boolean(copyAllMap.all)} onClick={openCopy} label={missing?"Скопировать доступный текст":"Скопировать всё"}/>:undefined}/></div>
       </section>})}
 

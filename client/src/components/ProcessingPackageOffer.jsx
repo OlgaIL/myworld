@@ -100,7 +100,7 @@ function ProcessingPackageOffer({ user, reloadUser }) {
         <p>{copy.text}</p>
       </div>
       <div className="processing-package-offer__actions">
-        <button type="button" onClick={purchasePackage} disabled={submitting}>
+        <button className="processing-package-button" type="button" onClick={purchasePackage} disabled={submitting}>
           {submitting ? "Переходим к оплате..." : copy.action}
         </button>
         {offer.remaining === 0 && <Link to="/packages">Посмотреть все пакеты</Link>}

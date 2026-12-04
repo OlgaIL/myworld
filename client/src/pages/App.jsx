@@ -99,8 +99,7 @@ function App() {
   const fileInputRef = useRef(null);
   const recordLimit = Number(user?.recordLimit || 0);
   const recordsUsed = Number(user?.recordsUsed ?? 0);
-  const recordUploadAllowed = user?.recordUploadAllowed !== false;
-  const documentUpload = useDocumentUpload({user,reloadPhotos,reloadUser,recordUploadAllowed,batchContext:batchUploadContext,
+  const documentUpload = useDocumentUpload({user,reloadPhotos,reloadUser,batchContext:batchUploadContext,
     onUploadStarted:()=>navigate("/documents/upload"),
     onDocumentCreated:id=>navigate(`/documents/d-${id}`),
     onPageReady:(id,pageId,{first})=>navigate(`/documents/d-${id}?page=${pageId}`,{replace:!first||Boolean(documentName)})});
@@ -110,7 +109,7 @@ function App() {
     pendingPhotos,
     handleUpload
   } = documentUpload;
-  const archivePhotos=useMemo(()=>archiveDocumentPhotos(documents,photos,documentUpload.session),[documents,photos,documentUpload.session]);
+  const archivePhotos=useMemo(()=>archiveDocumentPhotos(documents,photos,documentUpload.session,user),[documents,photos,documentUpload.session,user]);
   const photosCount = archivePhotos.length;
   const pendingUploadName=documentUpload.activeUpload?.pendingName;
   useEffect(()=>{
@@ -483,7 +482,6 @@ function App() {
               improvementRequestsByDocumentId={improvementRequestsByDocumentId}
               uploadMessage={cabinetUploadMessage}
               uploading={cabinetUploading}
-              recordUploadAllowed={recordUploadAllowed}
               reloadUser={reloadUser}
               searchQuery={searchQuery}
               setSearchQuery={setSearchQuery}

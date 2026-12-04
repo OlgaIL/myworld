@@ -28,7 +28,6 @@ function CabinetHome({
   improvementRequestsByDocumentId,
   uploadMessage,
   uploading,
-  recordUploadAllowed,
   reloadUser,
   searchQuery,
   setSearchQuery,
@@ -82,19 +81,17 @@ function CabinetHome({
     <>
       {photosCount > 0 && (
         <section className="upload-panel upload-panel--cabinet" aria-label="Загрузка фотографий">
-          {recordUploadAllowed && (
-            <div className="cabinet-upload-controls" ref={uploadAreaRef}>
-              <button
-                className="guest-upload-button"
-                type="button"
-                onClick={onRequestUpload}
-                disabled={uploading}
-              >
-                Загрузить фото
-              </button>
-              <BatchUploadHint user={user} />
-            </div>
-          )}
+          <div className="cabinet-upload-controls" ref={uploadAreaRef}>
+            <button
+              className="guest-upload-button"
+              type="button"
+              onClick={onRequestUpload}
+              disabled={uploading}
+            >
+              Загрузить фото
+            </button>
+            <BatchUploadHint user={user} />
+          </div>
           {!uploading && <ProcessingPackageOffer user={user} reloadUser={reloadUser} />}
         </section>
       )}
@@ -168,21 +165,17 @@ function CabinetHome({
 
       {photosCount === 0 && pendingPhotos.length === 0 && (
         <>
-          {recordUploadAllowed ? (
-            <CabinetEmptyState
-              uploadAreaRef={uploadAreaRef}
-              uploading={uploading}
-              uploadAllowed
-              onUpload={onRequestUpload}
-            />
-          ) : (
-            <ProcessingPackageOffer user={user} reloadUser={reloadUser} />
-          )}
+          <CabinetEmptyState
+            uploadAreaRef={uploadAreaRef}
+            uploading={uploading}
+            uploadAllowed
+            onUpload={onRequestUpload}
+          />
           <div className="cabinet-empty-state__meta">
             <p className="guest-hero__counter upload-panel__counter">
               Документов в архиве: {recordsUsed}
             </p>
-            {!uploading && recordUploadAllowed && (
+            {!uploading && (
               <ProcessingPackageOffer user={user} reloadUser={reloadUser} />
             )}
           </div>
@@ -207,15 +200,15 @@ function CabinetHome({
         multiple
         onChange={handleUpload}
         onCancel={onCancelUpload}
-        disabled={uploading || !recordUploadAllowed}
+        disabled={uploading}
       />
 
-      {photosCount >= 5 && recordUploadAllowed && (
+      {photosCount >= 5 && (
         <button
           className="fab-upload"
           type="button"
           onClick={onRequestUpload}
-          disabled={uploading || !recordUploadAllowed}
+          disabled={uploading}
           title="Добавить запись"
           aria-label="Добавить запись"
         >
