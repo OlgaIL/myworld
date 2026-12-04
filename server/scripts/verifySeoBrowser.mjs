@@ -34,6 +34,20 @@ try {
   page.on("console", (message) => {
     if (message.type() === "error" && /hydration|hydrating|Minified React error/i.test(message.text())) errors.push(message.text());
   });
+  const homepageScripts = [];
+  const recordScript = (request) => {
+    const url = new URL(request.url());
+    if (url.origin === origin && /^\/assets\/.*\.js$/.test(url.pathname)) homepageScripts.push(url.pathname);
+  };
+  page.on("request", recordScript);
+  await page.goto(origin);
+  await page.waitForSelector(".upload-zone:not([disabled])");
+  await page.waitForLoadState("networkidle");
+  page.off("request", recordScript);
+  assert.ok(homepageScripts.some((name) => /^\/assets\/index-/.test(name)));
+  const publicPageScript = /\/(?:AboutPage|ConsentPage|FeatureLanding|HandwritingToTextLanding|PackagesPage|PhotoToTextLanding|PrivacyPage|RequisitesPage|TermsPage)-/;
+  assert.ok(!homepageScripts.some((name) => publicPageScript.test(name)), homepageScripts.join(", "));
+
   for (const [pathname, seo] of Object.entries(PUBLIC_PAGE_SEO)) {
     await page.goto(`${origin}${pathname}?utm_source=local&yclid=123`);
     await page.waitForTimeout(300);
@@ -52,6 +66,7 @@ try {
   await page.keyboard.press("Escape");
   assert.equal(await page.getByRole("dialog").count(), 0);
   await page.getByRole("link", { name: "Фото в текст", exact: true }).click();
+  await page.waitForFunction((title) => document.title === title, PUBLIC_PAGE_SEO["/photo-to-text"].title);
   assert.equal(await page.title(), PUBLIC_PAGE_SEO["/photo-to-text"].title);
   await page.getByRole("link", { name: "Перейти к загрузке фото", exact: true }).first().click();
   await page.waitForSelector(".upload-zone:not([disabled])");

@@ -21,7 +21,7 @@ const template = await fs.readFile(path.join(root, "dist/index.html"), "utf8");
 const outputDir = path.join(root, "dist/.prerender");
 await fs.mkdir(outputDir, { recursive: true });
 for (const [pathname, seo] of Object.entries(PUBLIC_PAGE_SEO)) {
-  const body = renderPage(pathname);
+  const body = await renderPage(pathname);
   if (!body.includes("<h1")) throw new Error(`Prerender missing H1: ${pathname}`);
   const html = injectSeoHead(template, pathname).replace(
     '<div id="root"></div>',

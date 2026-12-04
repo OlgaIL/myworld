@@ -7,15 +7,6 @@ import PresenceTracker from "./components/PresenceTracker";
 import CookieNotice from "./components/CookieNotice";
 import App from "./pages/App";
 import AccountPage from "./pages/AccountPage";
-import AboutPage from "./pages/AboutPage";
-import ConsentPage from "./pages/ConsentPage";
-import PackagesPage from "./pages/PackagesPage";
-import HandwritingToTextLanding from "./pages/HandwritingToTextLanding";
-import PhotoToTextLanding from "./pages/PhotoToTextLanding";
-import FeatureLanding from "./pages/FeatureLanding";
-import PrivacyPage from "./pages/PrivacyPage";
-import RequisitesPage from "./pages/RequisitesPage";
-import TermsPage from "./pages/TermsPage";
 import { AuthProvider } from "./contexts/AuthContext";
 import PageSeo from "./components/PageSeo";
 import PromoNavigationScroll from "./components/PromoNavigationScroll";
@@ -24,6 +15,15 @@ import useDialogViewport from "./hooks/useDialogViewport";
 
 const AdminPage = lazy(() => import("./pages/AdminPage"));
 const OcrReviewPage = lazy(() => import("./pages/OcrReviewPage"));
+const AboutPage = lazy(() => import("./pages/AboutPage"));
+const ConsentPage = lazy(() => import("./pages/ConsentPage"));
+const PackagesPage = lazy(() => import("./pages/PackagesPage"));
+const HandwritingToTextLanding = lazy(() => import("./pages/HandwritingToTextLanding"));
+const PhotoToTextLanding = lazy(() => import("./pages/PhotoToTextLanding"));
+const FeatureLanding = lazy(() => import("./pages/FeatureLanding"));
+const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
+const RequisitesPage = lazy(() => import("./pages/RequisitesPage"));
+const TermsPage = lazy(() => import("./pages/TermsPage"));
 const ArchiveDeletionPreview = import.meta.env.DEV ? lazy(() => import("./pages/ArchiveDeletionPreview")) : null;
 
 export default function AppShell() {
@@ -36,13 +36,29 @@ export default function AppShell() {
   return (
     <>
       <PageSeo />
-      <PromoNavigationScroll />
       <DocumentNavigationScroll />
       {!isOcrReview && <><AnalyticsTracker /><InspectletTracker /><PresenceTracker /><CookieNotice /></>}
       <InspectletRouteBoundary><Routes>
         <Route element={<Suspense fallback={<p role="status">Загрузка…</p>}><Outlet /></Suspense>}>
           <Route path="/admin-control" element={<AdminPage />} />
           <Route path="/admin-control/ocr-check" element={<OcrReviewPage />} />
+        </Route>
+        <Route element={
+          <Suspense fallback={<p role="status">Загрузка…</p>}>
+            <PromoNavigationScroll />
+            <Outlet />
+          </Suspense>
+        }>
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/handwriting-to-text" element={<HandwritingToTextLanding />} />
+          <Route path="/photo-to-text" element={<PhotoToTextLanding />} />
+          <Route path="/batch-photo-to-text" element={<AuthProvider><FeatureLanding kind="batch" /></AuthProvider>} />
+          <Route path="/table-from-photo" element={<FeatureLanding kind="tables" />} />
+          <Route path="/terms" element={<TermsPage />} />
+          <Route path="/packages" element={<AuthProvider><PackagesPage /></AuthProvider>} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/consent" element={<ConsentPage />} />
+          <Route path="/requisites" element={<RequisitesPage />} />
         </Route>
         <Route
           path="/account"
@@ -52,23 +68,6 @@ export default function AppShell() {
             </AuthProvider>
           }
         />
-        <Route path="/about" element={<AboutPage />} />
-        <Route path="/handwriting-to-text" element={<HandwritingToTextLanding />} />
-        <Route path="/photo-to-text" element={<PhotoToTextLanding />} />
-        <Route path="/batch-photo-to-text" element={<AuthProvider><FeatureLanding kind="batch" /></AuthProvider>} />
-        <Route path="/table-from-photo" element={<FeatureLanding kind="tables" />} />
-        <Route path="/terms" element={<TermsPage />} />
-        <Route
-          path="/packages"
-          element={
-            <AuthProvider>
-              <PackagesPage />
-            </AuthProvider>
-          }
-        />
-        <Route path="/privacy" element={<PrivacyPage />} />
-        <Route path="/consent" element={<ConsentPage />} />
-        <Route path="/requisites" element={<RequisitesPage />} />
         <Route
           path="/"
           element={

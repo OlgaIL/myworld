@@ -3,6 +3,11 @@ import { createRoot, hydrateRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import AppShell from "./AppShell";
 import { PublicLimitsProvider } from "./contexts/PublicLimitsContext";
+// Keep these styles available in prerendered HTML and in Inspectlet recordings.
+import "./pages/FeatureLanding.css";
+import "./components/InspectletConsentLink.css";
+import "./components/PromoRelatedLinks.css";
+import "./components/TableResultExample.css";
 import "./index.css";
 import { inspectletController } from "./services/inspectlet";
 
