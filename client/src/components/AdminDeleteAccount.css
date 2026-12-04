@@ -2,9 +2,16 @@
 .admin-account-delete .admin-button--danger,
 .admin-delete-dialog .admin-button--danger { color: #a12727; border-color: #d69898; background: #fff5f5; }
 .admin-delete-dialog {
-  width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px);
+  position: fixed;
+  inset: calc(var(--dialog-top, 0px) + var(--dialog-height, var(--dialog-window-height)) / 2)
+    auto auto calc(var(--dialog-left, 0px) + var(--dialog-width, 100%) / 2);
+  transform: translate(-50%, -50%);
+  margin: 0;
+  width: min(520px, calc(var(--dialog-width, 100%) - 32px));
+  max-height: calc(var(--dialog-height, var(--dialog-window-height)) - 32px);
   box-sizing: border-box; overflow-y: auto; border: 1px solid #d9dde5;
   border-radius: 16px; padding: 24px; color: #263342; overflow-wrap: anywhere;
+  overscroll-behavior: contain;
 }
 .admin-delete-dialog::backdrop { background: rgb(20 30 45 / 55%); }
 .admin-delete-dialog h2 { margin-top: 0; font-size: 22px; }
@@ -13,4 +20,5 @@
 .admin-delete-dialog__actions .admin-button { flex: 0 1 auto; }
 .admin-delete-dialog__actions .admin-button--danger { min-width:112px; padding-left:22px; padding-right:22px; border-color:#b45d5d; }
 @media(max-width:480px) { .admin-delete-dialog__actions .admin-button { flex:1 1 auto; } }
+@media (any-pointer: coarse) { .admin-delete-dialog input { font-size: 16px; } }
 .admin-deletion-notice { padding: 16px; margin: 16px 0; border: 1px solid #bcd9c6; border-radius: 12px; background: #f2faf5; }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import ImageLightbox from "../components/ImageLightbox";
 import PageFooter from "../components/PageFooter";
 import { PUBLIC_PAGE_SEO, SITE_ORIGIN } from "../publicPageSeo";
 import "./FeatureLanding.css";
@@ -79,17 +80,6 @@ function AboutPage() {
   const [lightbox, setLightbox] = useState(null);
 
   useAboutSeo();
-
-  useEffect(() => {
-    if (!lightbox) return undefined;
-
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") setLightbox(null);
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [lightbox]);
 
   return (
     <main className="about-page">
@@ -203,11 +193,14 @@ function AboutPage() {
             <button
               type="button"
               className="about-notice__image-button"
-              onClick={() => setLightbox({
-                src: "/handwriting-examples/marketplace-plan-photo.png",
-                alt: "Фото рукописного плана выхода на маркетплейс в тетради",
-                label: "Исходное фото"
-              })}
+              onClick={(event) => {
+                event.currentTarget.focus({ preventScroll: true });
+                setLightbox({
+                  src: "/handwriting-examples/marketplace-plan-photo.png",
+                  alt: "Фото рукописного плана выхода на маркетплейс в тетради",
+                  label: "Исходное фото"
+                });
+              }}
               aria-label="Увеличить исходное фото"
             >
               <img
@@ -223,11 +216,14 @@ function AboutPage() {
             <button
               type="button"
               className="about-notice__image-button"
-              onClick={() => setLightbox({
-                src: "/handwriting-examples/marketplace-plan-result.png",
-                alt: "Оформленный текст плана выхода на маркетплейс после распознавания в Word2you",
-                label: "Готовый текст"
-              })}
+              onClick={(event) => {
+                event.currentTarget.focus({ preventScroll: true });
+                setLightbox({
+                  src: "/handwriting-examples/marketplace-plan-result.png",
+                  alt: "Оформленный текст плана выхода на маркетплейс после распознавания в Word2you",
+                  label: "Готовый текст"
+                });
+              }}
               aria-label="Увеличить готовый текст"
             >
               <img
@@ -266,28 +262,7 @@ function AboutPage() {
 
       <PageFooter />
 
-      {lightbox && (
-        <div
-          className="handwriting-lightbox"
-          role="dialog"
-          aria-modal="true"
-          aria-label={lightbox.label}
-          onClick={() => setLightbox(null)}
-        >
-          <button
-            type="button"
-            className="handwriting-lightbox__close"
-            aria-label="Закрыть увеличенное изображение"
-            onClick={() => setLightbox(null)}
-          >
-            ×
-          </button>
-          <div className="handwriting-lightbox__content" onClick={(event) => event.stopPropagation()}>
-            <img src={lightbox.src} alt={lightbox.alt} />
-            <p>{lightbox.label}</p>
-          </div>
-        </div>
-      )}
+      {lightbox && <ImageLightbox image={lightbox} onClose={() => setLightbox(null)} />}
     </main>
   );
 }

@@ -34,13 +34,28 @@
 .admin-user-directory__open span { color:#667085; }
 .admin-user-directory__table .admin-user-row__improvement { margin-top:8px; }
 .admin-user-directory__pages { margin-top:20px; }
-.admin-user-drawer { position:fixed; inset:0 0 0 auto; margin:0; padding:0; width:min(760px,100%); height:100dvh; max-width:100%; max-height:100dvh; box-sizing:border-box; border:0; box-shadow:-8px 0 32px #0002; }
+.admin-user-drawer {
+  position: fixed;
+  inset: var(--dialog-top, 0px) auto auto
+    calc(var(--dialog-left, 0px) + max(0px, var(--dialog-width, 100%) - 760px));
+  margin: 0;
+  padding: 0;
+  width: min(760px, var(--dialog-width, 100%));
+  height: var(--dialog-height, var(--dialog-window-height));
+  max-width: none;
+  max-height: none;
+  border: 0;
+  box-shadow: -8px 0 32px #0002;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .admin-user-drawer::backdrop { background:#10182866; }
 .admin-user-drawer__content { min-height:100%; padding:18px; box-sizing:border-box; }
 .admin-user-drawer__content > header { position:sticky; top:0; z-index:1; background:#fff; display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:16px; padding-bottom:10px; }
 .admin-user-drawer__content > header h2 { font-size:20px; margin:0; }
 .admin-user-drawer .admin-user-details { position:static; min-width:0; width:100%; box-sizing:border-box; overflow-wrap:anywhere; }
 .admin-user-drawer input, .admin-user-drawer select { max-width:100%; box-sizing:border-box; }
+@media (any-pointer: coarse) { .admin-user-drawer input { font-size: 16px; } }
 @media(max-width:720px) {
   .admin-user-directory { padding:12px; }
   .admin-user-directory__filters { grid-template-columns:1fr; }
@@ -53,7 +68,6 @@
   .admin-user-directory__table .admin-user-directory__metadata-row { display:block; }
   .admin-user-directory__table tr:not(.admin-user-directory__metadata-row) { border-bottom:0; }
   .admin-user-directory__metadata-row td::before { display:none; }
-  .admin-user-drawer { width:100%; }
   .admin-user-drawer__content { padding:10px; }
   .admin-user-drawer .admin-stats, .admin-user-drawer .admin-access-form__grid { grid-template-columns:1fr; }
 }

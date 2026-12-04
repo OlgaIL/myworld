@@ -6,7 +6,26 @@
   color: #1f2937;
   background: #fff;
   --logo-script-font: "Marck Script", "Segoe Print", "Segoe Script", cursive;
+  --dialog-window-height: 100vh;
   font-family: Arial, sans-serif;
+}
+
+@supports (height: 100dvh) {
+  :root { --dialog-window-height: 100dvh; }
+}
+
+:is(.legal-modal, .email-auth-modal, .improvement-modal, .confirm-modal, .image-lightbox-dialog) {
+  position: fixed;
+  inset: var(--dialog-top, 0px) auto auto var(--dialog-left, 0px);
+  width: var(--dialog-width, 100%);
+  height: var(--dialog-height, var(--dialog-window-height));
+  --dialog-gap: 20px;
+  --dialog-padding-top: max(var(--dialog-gap), env(safe-area-inset-top, 0px));
+  --dialog-padding-right: max(var(--dialog-gap), env(safe-area-inset-right, 0px));
+  padding: var(--dialog-padding-top) var(--dialog-padding-right)
+    max(var(--dialog-gap), env(safe-area-inset-bottom, 0px))
+    max(var(--dialog-gap), env(safe-area-inset-left, 0px));
+  overscroll-behavior: contain;
 }
 
 body {
@@ -335,19 +354,6 @@ body {
 
 .photo-text-example__result p + p {
   margin-top: 18px;
-}
-
-.photo-text-lightbox {
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  border: 0;
-}
-
-.photo-text-lightbox::backdrop {
-  background: transparent;
 }
 
 @media (max-width: 900px) {
@@ -1087,34 +1093,46 @@ body {
   font-style: normal;
 }
 
-.handwriting-lightbox {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
+.image-lightbox-dialog {
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  overflow: hidden;
+  padding-top: calc(var(--dialog-padding-top) + 48px);
+  background: rgba(16, 24, 40, 0.88);
+}
+
+.image-lightbox-dialog[open] {
   display: grid;
   place-items: center;
-  overflow: auto;
-  padding: 64px 24px 24px;
-  background: rgba(16, 24, 40, 0.88);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.image-lightbox-dialog::backdrop {
+  background: transparent;
 }
 
 .handwriting-lightbox__content {
   display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
   justify-items: center;
+  max-height: 100%;
   max-width: min(1100px, 100%);
+  margin: 0;
 }
 
 .handwriting-lightbox__content img {
   display: block;
   max-width: 100%;
-  max-height: calc(100vh - 130px);
+  max-height: 100%;
   border-radius: 10px;
   background: #fff;
   object-fit: contain;
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
 }
 
-.handwriting-lightbox__content p {
+.handwriting-lightbox__content figcaption {
   margin: 12px 0 0;
   color: #fff;
   font-size: 14px;
@@ -1122,9 +1140,9 @@ body {
 }
 
 .handwriting-lightbox__close {
-  position: fixed;
-  top: 16px;
-  right: 20px;
+  position: absolute;
+  top: var(--dialog-padding-top);
+  right: var(--dialog-padding-right);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1307,13 +1325,10 @@ button {
 }
 
 .legal-modal {
-  position: fixed;
-  inset: 0;
   z-index: 1200;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
   background: rgba(15, 23, 42, 0.48);
 }
 
@@ -1341,9 +1356,6 @@ button {
 }
 
 .legal-modal__close {
-  position: absolute;
-  top: 12px;
-  right: 12px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1402,13 +1414,10 @@ button {
 }
 
 .email-auth-modal {
-  position: fixed;
-  inset: 0;
   z-index: 1250;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
   background: rgba(15, 23, 42, 0.48);
 }
 
@@ -1422,16 +1431,13 @@ button {
 }
 
 .email-auth-modal__content h2 {
-  margin: 0 40px 20px 0;
+  margin: 0;
   color: #111827;
   font-size: 22px;
   line-height: 1.2;
 }
 
 .email-auth-modal__close {
-  position: absolute;
-  top: 12px;
-  right: 12px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1447,6 +1453,7 @@ button {
 
 .email-auth-modal__field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 7px;
   color: #344054;
   font-size: 14px;
@@ -1537,10 +1544,20 @@ button {
   cursor: not-allowed;
 }
 
+@media (max-width: 768px), (any-pointer: coarse) {
+  .email-auth-modal {
+    align-items: flex-start;
+    padding-top: max(clamp(12px, calc(var(--dialog-height, var(--dialog-window-height)) * 0.08), 72px), var(--dialog-padding-top));
+  }
+
+  .email-auth-modal__field input {
+    font-size: 16px;
+  }
+}
+
 @media (max-width: 450px) {
   .email-auth-modal {
-    align-items: flex-end;
-    padding: 12px;
+    --dialog-gap: 12px;
   }
 
   .email-auth-modal__content {
@@ -3938,14 +3955,22 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
+  border: 0;
+  padding: 0;
   background: rgba(15, 23, 42, 0.16);
   opacity: 0;
   cursor: pointer;
   transition: opacity 160ms ease;
 }
 
-.gallery__preview:hover .gallery__preview-overlay {
+.gallery__preview:hover .gallery__preview-overlay,
+.gallery__preview-overlay:focus-visible {
   opacity: 1;
+}
+
+.gallery__preview-overlay:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: -3px;
 }
 
 .gallery__preview-zoom {
@@ -4771,13 +4796,10 @@ button {
 }
 
 .improvement-modal {
-  position: fixed;
-  inset: 0;
   z-index: 1260;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
   background: rgba(15, 23, 42, 0.48);
 }
 
@@ -4791,7 +4813,7 @@ button {
 }
 
 .improvement-modal__content h2 {
-  margin: 0 40px 12px 0;
+  margin: 0;
   color: #111827;
   font-size: 22px;
   line-height: 1.25;
@@ -4805,9 +4827,6 @@ button {
 }
 
 .improvement-modal__close {
-  position: absolute;
-  top: 12px;
-  right: 12px;
   width: 32px;
   height: 32px;
   padding: 0;
@@ -4820,6 +4839,7 @@ button {
 
 .improvement-modal__field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 7px;
   margin-top: 18px;
   color: #344054;
@@ -4897,14 +4917,46 @@ button {
 @media (max-width: 450px) {
   .improvement-modal {
     align-items: flex-end;
-    padding: 12px;
+    --dialog-gap: 12px;
   }
 
   .improvement-modal__content {
-    max-height: calc(100vh - 24px);
-    overflow-y: auto;
     padding: 22px 18px;
   }
+}
+
+@media (any-pointer: coarse) {
+  .improvement-modal__field textarea { font-size: 16px; }
+}
+
+:is(.legal-modal__content, .email-auth-modal__content, .improvement-modal__content) {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+}
+
+.modal-form__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.modal-form__header > button {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin: -8px -8px 0 0;
+}
+
+.modal-form__body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  margin: 4px -4px -4px;
+  scroll-padding-block: 6px;
 }
 
 .document-page__side {
@@ -4995,18 +5047,18 @@ button {
 }
 
 .confirm-modal {
-  position: fixed;
-  inset: 0;
   z-index: 1100;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
   background: rgba(15, 23, 42, 0.5);
 }
 
 .confirm-modal__content {
   width: min(100%, 360px);
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 20px;
   border-radius: 16px;
   background: #fff;
@@ -5091,131 +5143,6 @@ button {
 @media(max-width:480px) {
   .dialog-actions > button,
   .legal-modal__actions > button { width: 100%; }
-}
-
-.modal {
-  position: fixed;
-  inset: 0;
-  background: rgba(15, 23, 42, 0.82);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  z-index: 1000;
-}
-
-.modal__content {
-  display: grid;
-  width: 70vw;
-  height: min(92vh, 1200px);
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: 10px;
-}
-
-.modal__toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
-.modal__tool,
-.modal__close {
-  display: inline-flex;
-  width: 40px;
-  height: 40px;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 1px solid #d9dee8;
-  border-radius: 50%;
-  background: #fff;
-  color: #172033;
-  cursor: pointer;
-}
-
-.modal__tool svg {
-  width: 20px;
-  height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.8;
-}
-
-.modal__tool--reset {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.modal__tool:hover:not(:disabled),
-.modal__close:hover {
-  background: #f3f5f8;
-}
-
-.modal__tool:disabled {
-  color: #98a1b2;
-  cursor: default;
-}
-
-.modal__close {
-  margin-left: 8px;
-}
-
-.modal__image-frame {
-  position: relative;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.modal__image {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  display: block;
-  width: auto;
-  height: auto;
-  max-width: 100%;
-  max-height: 100%;
-  border-radius: 8px;
-  transform-origin: center;
-  transform: translate(-50%, -50%);
-  transition: transform 180ms ease;
-}
-
-@media (min-width: 1280px) {
-  .modal {
-    justify-content: flex-end;
-  }
-
-  .modal__content {
-    /* Reserve the text column, its 44px left offset, a 24px gap and 16px at the right. */
-    width: min(760px, calc(100vw - min(720px, calc(100vw - 352px)) - 84px));
-  }
-}
-
-@media (max-width: 899.98px) {
-  .modal__content {
-    width: 85vw;
-  }
-}
-
-@media (max-width: 620px) {
-  .modal {
-    padding: 8px;
-  }
-
-  .modal__content {
-    height: 96vh;
-  }
-
-  .modal__tool,
-  .modal__close {
-    width: 38px;
-    height: 38px;
-  }
 }
 
 .admin-page {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import ImageLightbox from "../components/ImageLightbox";
 import PageFooter from "../components/PageFooter";
 import { usePublicLimits } from "../contexts/PublicLimitsContext";
 import { guestAllowanceText } from "../utils/publicLimits";
@@ -102,21 +103,6 @@ function HandwritingToTextLanding() {
     trackHandwritingLandingView({ search: location.search, track: trackGoal });
     trackedSearches.current.add(location.search);
   }, [location.search]);
-
-  useEffect(() => {
-    if (!lightbox) {
-      return undefined;
-    }
-
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") {
-        setLightbox(null);
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [lightbox]);
 
   useEffect(() => {
     const section = crossDeviceSectionRef.current;
@@ -315,11 +301,14 @@ function HandwritingToTextLanding() {
               <button
                 type="button"
                 className="handwriting-showcase__media"
-                onClick={() => setLightbox({
-                  src: activeExample.photo,
-                  alt: activeExample.photoAlt,
-                  label: `Исходное фото — ${activeExample.title}`
-                })}
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  setLightbox({
+                    src: activeExample.photo,
+                    alt: activeExample.photoAlt,
+                    label: `Исходное фото — ${activeExample.title}`
+                  });
+                }}
                 aria-label={`Увеличить исходное фото: ${activeExample.title}`}
               >
                 <img src={activeExample.photo} alt={activeExample.photoAlt} />
@@ -341,11 +330,14 @@ function HandwritingToTextLanding() {
               <button
                 type="button"
                 className="handwriting-showcase__media"
-                onClick={() => setLightbox({
-                  src: activeExample.result,
-                  alt: activeExample.resultAlt,
-                  label: `Оформленная запись — ${activeExample.title}`
-                })}
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  setLightbox({
+                    src: activeExample.result,
+                    alt: activeExample.resultAlt,
+                    label: `Оформленная запись — ${activeExample.title}`
+                  });
+                }}
                 aria-label={`Увеличить оформленную запись: ${activeExample.title}`}
               >
                 <img src={activeExample.result} alt={activeExample.resultAlt} />
@@ -473,28 +465,7 @@ function HandwritingToTextLanding() {
 
       <PageFooter />
 
-      {lightbox && (
-        <div
-          className="handwriting-lightbox"
-          role="dialog"
-          aria-modal="true"
-          aria-label={lightbox.label}
-          onClick={() => setLightbox(null)}
-        >
-          <button
-            type="button"
-            className="handwriting-lightbox__close"
-            aria-label="Закрыть увеличенное изображение"
-            onClick={() => setLightbox(null)}
-          >
-            ×
-          </button>
-          <div className="handwriting-lightbox__content" onClick={(event) => event.stopPropagation()}>
-            <img src={lightbox.src} alt={lightbox.alt} />
-            <p>{lightbox.label}</p>
-          </div>
-        </div>
-      )}
+      {lightbox && <ImageLightbox image={lightbox} onClose={() => setLightbox(null)} />}
     </main>
   );
 }

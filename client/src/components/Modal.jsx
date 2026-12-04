@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getRotatedImageFit, normalizeRotation } from "../utils/imageRotation";
+import ImageLightbox from "./ImageLightbox";
 import "./Modal.css";
 
 function RotateLeftIcon() {
@@ -28,12 +29,6 @@ function Modal({ src, onClose }) {
   const [frameSize, setFrameSize] = useState({ width: 0, height: 0 });
 
   useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = previousOverflow; };
-  }, []);
-
-  useEffect(() => {
     const frame = frameRef.current;
     if (!frame) return undefined;
 
@@ -54,17 +49,6 @@ function Modal({ src, onClose }) {
     };
   }, []);
 
-  useEffect(() => {
-    function handleKeyDown(event) {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
-
   const normalizedRotation = normalizeRotation(rotation);
   const fit = getRotatedImageFit({
     naturalWidth: imageSize.width,
@@ -81,9 +65,8 @@ function Modal({ src, onClose }) {
   }
 
   return (
-    <div className="modal modal--zoomable" onClick={onClose}>
-      <div className="modal__content" role="dialog" aria-modal="true" aria-label="Просмотр фото" onClick={event => event.stopPropagation()}>
-        <div className="modal__toolbar" aria-label="Управление изображением" onClick={(event) => event.stopPropagation()}>
+    <ImageLightbox image={{ label: "Просмотр фото" }} onClose={onClose} tools={(
+        <>
           <button className="modal__tool" type="button" title="Уменьшить" aria-label="Уменьшить" disabled={zoom <= 1} onClick={() => setZoom(value => Math.max(1, value / 1.5))}>−</button>
           <output className="modal__scale" aria-label="Масштаб">{Math.round(fit.scale * 100)}%</output>
           <button className="modal__tool" type="button" title="Увеличить" aria-label="Увеличить" disabled={zoom >= 16} onClick={() => setZoom(value => Math.min(16, value * 1.5))}>
@@ -120,18 +103,14 @@ function Modal({ src, onClose }) {
           >
             <span aria-hidden="true">0°</span>
           </button>
-          <button className="modal__close" type="button" onClick={onClose} title="Закрыть" aria-label="Закрыть">
-            <span aria-hidden="true">✕</span>
-          </button>
-        </div>
-
-        <div className="modal__image-frame" ref={frameRef} tabIndex={0} role="region" aria-label="Фото с прокруткой">
-          <div className="modal__image-stage" style={{ width: sideways ? fit.height : fit.width, height: sideways ? fit.width : fit.height }}>
+        </>
+      )}>
+      <div className="modal__image-frame" ref={frameRef} tabIndex={0} role="region" aria-label="Фото с прокруткой">
+        <div className="modal__image-stage" style={{ width: sideways ? fit.height : fit.width, height: sideways ? fit.width : fit.height }}>
           <img
             src={src}
             className="modal__image"
             alt=""
-            onClick={(event) => event.stopPropagation()}
             onLoad={(event) => {
               setImageSize({
                 width: event.currentTarget.naturalWidth,
@@ -146,10 +125,9 @@ function Modal({ src, onClose }) {
               transform: `translate(-50%, -50%) rotate(${normalizedRotation}deg)`
             } : undefined}
           />
-          </div>
         </div>
       </div>
-    </div>
+    </ImageLightbox>
   );
 }
 

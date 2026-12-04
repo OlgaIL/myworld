@@ -1,6 +1,6 @@
 .auth-menu__dropdown {
   max-width: calc(100vw - 32px);
-  max-height: min(360px, calc(100vh - 96px));
+  max-height: min(360px, calc(var(--dialog-height, var(--dialog-window-height)) - 96px));
   overflow-x: hidden;
   overflow-y: auto;
 }

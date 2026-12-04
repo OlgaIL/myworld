@@ -173,13 +173,6 @@ function GuestDocumentCard({ document, cardRef, isReplacing = false, onOpen, onO
             src={fileUrl}
             className="gallery__image"
             alt=""
-            onClick={(event) => {
-              event.stopPropagation();
-              if (isReplacing) {
-                return;
-              }
-              onOpen(fileUrl);
-            }}
           />
 
           {isReplacing ? (
@@ -187,17 +180,20 @@ function GuestDocumentCard({ document, cardRef, isReplacing = false, onOpen, onO
               <div className="gallery__upload-spinner" aria-hidden="true" />
             </div>
           ) : (
-            <div
+            <button
+              type="button"
               className="gallery__preview-overlay"
+              aria-label="Увеличить фото"
               onClick={(event) => {
                 event.stopPropagation();
+                event.currentTarget.focus({ preventScroll: true });
                 onOpen(fileUrl);
               }}
             >
               <span className="gallery__preview-zoom" aria-hidden="true">
                 <ZoomIcon />
               </span>
-            </div>
+            </button>
           )}
         </div>
       </div>

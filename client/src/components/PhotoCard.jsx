@@ -252,29 +252,26 @@ function PhotoCard({
             src={photo.url}
             className="gallery__image"
             alt=""
-            onClick={(event) => {
-              event.stopPropagation();
-              if (!isPendingUpload) {
-                onOpen(photo.name);
-              }
-            }}
           />
           {isPendingUpload || photo.uploadView?.active || photo.uploadView?.processing > 0 ? (
             <div className="gallery__upload-overlay">
               <div className="gallery__upload-spinner" aria-hidden="true" />
             </div>
           ) : (
-            <div
+            <button
+              type="button"
               className="gallery__preview-overlay"
+              aria-label="Увеличить фото"
               onClick={(event) => {
                 event.stopPropagation();
+                event.currentTarget.focus({ preventScroll: true });
                 onOpen(photo.name);
               }}
             >
               <span className="gallery__preview-zoom" aria-hidden="true">
                 <ZoomIcon />
               </span>
-            </div>
+            </button>
           )}
         </div>
       </div>

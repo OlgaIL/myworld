@@ -41,25 +41,26 @@ function ImprovementRequestModal({
       onClick={() => !submitting && onClose?.()}
     >
       <div className="improvement-modal__content" onClick={(event) => event.stopPropagation()}>
-        <button
-          className="improvement-modal__close"
-          type="button"
-          onClick={onClose}
-          aria-label="Закрыть"
-          disabled={submitting}
-        >
-          ×
-        </button>
+        <header className="modal-form__header">
+          <h2 id="improvement-modal-title">{requiresAuth ? "Войдите, чтобы запросить улучшение" : "Запросить улучшение результата"}</h2>
+          <button
+            className="improvement-modal__close"
+            type="button"
+            onClick={onClose}
+            aria-label="Закрыть"
+            disabled={submitting}
+          >
+            ×
+          </button>
+        </header>
 
         {requiresAuth ? (
-          <>
-            <h2 id="improvement-modal-title">Войдите, чтобы запросить улучшение</h2>
+          <div className="modal-form__body">
             <p>После входа мы вернём вас к этому документу.</p>
             <AuthProviderButtons providers={authProviders} onProviderLogin={onProviderLogin} />
-          </>
+          </div>
         ) : (
-          <form onSubmit={submit}>
-            <h2 id="improvement-modal-title">Запросить улучшение результата</h2>
+          <form className="modal-form__body" onSubmit={submit}>
             <p>
               Мы повторно проверим распознавание и структуру документа. Обычно проверяем в течение нескольких часов,
               в сложных случаях — до 2 рабочих дней.

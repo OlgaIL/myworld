@@ -22,9 +22,11 @@ import { AuthProvider } from "./contexts/AuthContext";
 import PageSeo from "./components/PageSeo";
 import PromoNavigationScroll from "./components/PromoNavigationScroll";
 import DocumentNavigationScroll from "./components/DocumentNavigationScroll";
+import useDialogViewport from "./hooks/useDialogViewport";
 const ArchiveDeletionPreview = import.meta.env.DEV ? lazy(() => import("./pages/ArchiveDeletionPreview")) : null;
 
 export default function AppShell() {
+  useDialogViewport();
   const pathname = useLocation().pathname;
   const isOcrReview = pathname === "/admin-control/ocr-check";
   if (import.meta.env.DEV && pathname === "/preview/archive-deletion") {

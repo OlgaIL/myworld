@@ -288,7 +288,10 @@ function DocumentPage({
           <button
             className="document-page__preview"
             type="button"
-            onClick={() => onOpenImage(photo.name)}
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true });
+              onOpenImage(photo.name);
+            }}
           >
             <img src={photo.url} alt="" />
             {previewBusy && <span className="gallery__upload-overlay"><span className="gallery__upload-spinner" aria-hidden="true"/></span>}

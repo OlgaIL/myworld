@@ -23,6 +23,7 @@ function EmailAuthModal({ onClose, onRequestCode, onVerifyCode }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(0);
+  const emailInputRef = useRef(null);
   const codeInputRef = useRef(null);
 
   useEffect(() => {
@@ -38,8 +39,9 @@ function EmailAuthModal({ onClose, onRequestCode, onVerifyCode }) {
   }, [resendSeconds]);
 
   useEffect(() => {
-    if (step === "code") {
-      codeInputRef.current?.focus();
+    if (!window.matchMedia("(any-pointer: coarse)").matches) {
+      const inputRef = step === "email" ? emailInputRef : codeInputRef;
+      inputRef.current?.focus({ preventScroll: true });
     }
   }, [step]);
 
@@ -110,22 +112,23 @@ function EmailAuthModal({ onClose, onRequestCode, onVerifyCode }) {
       onClick={() => !loading && onClose?.()}
     >
       <div className="email-auth-modal__content" onClick={(event) => event.stopPropagation()}>
-        <button className="email-auth-modal__close" type="button" onClick={onClose} aria-label="Закрыть" disabled={loading}>
-          ×
-        </button>
-
-        <h2 id="email-auth-title">Войти по email</h2>
+        <header className="modal-form__header">
+          <h2 id="email-auth-title">Войти по email</h2>
+          <button className="email-auth-modal__close" type="button" onClick={onClose} aria-label="Закрыть" disabled={loading}>
+            ×
+          </button>
+        </header>
 
         {step === "email" ? (
-          <form onSubmit={(event) => { event.preventDefault(); requestCode(); }}>
+          <form key="email" className="modal-form__body" onSubmit={(event) => { event.preventDefault(); requestCode(); }}>
             <label className="email-auth-modal__field">
               <span>Ваш email</span>
               <input className="inspectletIgnore"
+                ref={emailInputRef}
                 type="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 autoComplete="email"
-                autoFocus
                 required
                 disabled={loading}
               />
@@ -136,7 +139,7 @@ function EmailAuthModal({ onClose, onRequestCode, onVerifyCode }) {
             </button></div>
           </form>
         ) : (
-          <form onSubmit={verifyCode}>
+          <form key="code" className="modal-form__body" onSubmit={verifyCode}>
             <p className="email-auth-modal__sent">Отправили код на <strong className="inspectletIgnore">{email}</strong></p>
             <button className="email-auth-modal__change" type="button" onClick={changeEmail} disabled={loading}>
               Изменить email

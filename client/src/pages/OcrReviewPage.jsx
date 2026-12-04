@@ -26,7 +26,10 @@ function ReviewCard({ row, token, busy, onRetry, onPreview }) {
     <header><h2>{row.name}</h2><span aria-live="polite">{row.state === "processing" ? "Обрабатывается…" : row.state === "queued" ? "В очереди" : row.error ? "Ошибка" : statuses[info?.status] || "Готово"}</span>
       <button type="button" disabled={busy} onClick={() => onRetry(row.id)}>Повторить</button></header>
     <div className="ocr-review__case-body">
-      <button className="ocr-review__image" onClick={() => onPreview(getOcrReviewImageUrl(row.id))} aria-label={`Увеличить ${row.name}`}>
+      <button className="ocr-review__image" onClick={(event) => {
+        event.currentTarget.focus({ preventScroll: true });
+        onPreview(getOcrReviewImageUrl(row.id));
+      }} aria-label={`Увеличить ${row.name}`}>
         <img src={getOcrReviewImageUrl(row.id)} alt={`Контрольное ${row.name.toLowerCase()}`} loading="lazy" />
       </button>
       <div className="ocr-review__result">

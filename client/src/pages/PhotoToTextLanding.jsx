@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import ImageLightbox from "../components/ImageLightbox";
 import PageFooter from "../components/PageFooter";
 import { captureAcquisitionContext } from "../services/analytics";
 
@@ -33,28 +34,18 @@ const saveItems = [
   "слайды и фото с экрана"
 ];
 
+const textbookPreview = {
+  src: "/photo-text-examples/textbook-source.png",
+  alt: "Полная исходная страница с печатными учебными заданиями",
+  label: "Исходное фото учебного задания"
+};
+
 function PhotoToTextLanding() {
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  const lightboxRef = useRef(null);
-  const photoButtonRef = useRef(null);
 
   useEffect(() => {
     captureAcquisitionContext("photo_to_text");
   }, []);
-
-  useEffect(() => {
-    if (!lightboxOpen) return undefined;
-    const dialog = lightboxRef.current;
-    const photoButton = photoButtonRef.current;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    dialog.showModal();
-    return () => {
-      dialog.close();
-      document.body.style.overflow = previousOverflow;
-      photoButton?.focus({ preventScroll: true });
-    };
-  }, [lightboxOpen]);
 
   return (
     <main className="landing-page">
@@ -134,7 +125,10 @@ function PhotoToTextLanding() {
           <div className="handwriting-showcase__comparison">
             <figure className="handwriting-showcase__stage">
               <figcaption><span>1</span> Исходное фото</figcaption>
-              <button ref={photoButtonRef} type="button" className="handwriting-showcase__media photo-text-example__source" onClick={() => setLightboxOpen(true)} aria-label="Увеличить фото учебного задания">
+              <button type="button" className="handwriting-showcase__media photo-text-example__source" onClick={(event) => {
+                event.currentTarget.focus({ preventScroll: true });
+                setLightboxOpen(true);
+              }} aria-label="Увеличить фото учебного задания">
                 <img src="/photo-text-examples/textbook-source.png" alt="Страница учебника с печатными заданиями" loading="lazy" width="1102" height="635" />
                 <span className="handwriting-showcase__zoom">Увеличить</span>
               </button>
@@ -231,23 +225,7 @@ function PhotoToTextLanding() {
       </section>
 
       <PageFooter />
-      {lightboxOpen && (
-        <dialog
-          ref={lightboxRef}
-          className="handwriting-lightbox photo-text-lightbox"
-          aria-label="Исходное фото учебного задания"
-          onCancel={() => setLightboxOpen(false)}
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setLightboxOpen(false);
-          }}
-        >
-          <button type="button" className="handwriting-lightbox__close" aria-label="Закрыть увеличенное изображение" autoFocus onClick={() => setLightboxOpen(false)}>×</button>
-          <div className="handwriting-lightbox__content">
-            <img src="/photo-text-examples/textbook-source.png" alt="Полная исходная страница с печатными учебными заданиями" />
-            <p>Исходное фото учебного задания</p>
-          </div>
-        </dialog>
-      )}
+      {lightboxOpen && <ImageLightbox image={textbookPreview} onClose={() => setLightboxOpen(false)} />}
     </main>
   );
 }
