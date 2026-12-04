@@ -30,6 +30,7 @@ import {
   updateAdminUserProcessingAccess
 } from "../services/adminApi";
 import { getProcessingUsageText } from "../utils/processingAccessText";
+import "./AdminPage.css";
 
 const METRIKA_COUNTER_ID = import.meta.env.VITE_YANDEX_METRIKA_ID || "109386353";
 const LLM_AUDIENCE_LABELS = { guest: "Гости", free: "Бесплатные", paid: "Платные" };

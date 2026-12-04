@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Route, Routes, useLocation } from "react-router-dom";
+import { Outlet, Route, Routes, useLocation } from "react-router-dom";
 import AnalyticsTracker from "./components/AnalyticsTracker";
 import InspectletTracker from "./components/InspectletTracker";
 import InspectletRouteBoundary from "./components/InspectletRouteBoundary";
@@ -8,8 +8,6 @@ import CookieNotice from "./components/CookieNotice";
 import App from "./pages/App";
 import AccountPage from "./pages/AccountPage";
 import AboutPage from "./pages/AboutPage";
-import AdminPage from "./pages/AdminPage";
-import OcrReviewPage from "./pages/OcrReviewPage";
 import ConsentPage from "./pages/ConsentPage";
 import PackagesPage from "./pages/PackagesPage";
 import HandwritingToTextLanding from "./pages/HandwritingToTextLanding";
@@ -23,6 +21,9 @@ import PageSeo from "./components/PageSeo";
 import PromoNavigationScroll from "./components/PromoNavigationScroll";
 import DocumentNavigationScroll from "./components/DocumentNavigationScroll";
 import useDialogViewport from "./hooks/useDialogViewport";
+
+const AdminPage = lazy(() => import("./pages/AdminPage"));
+const OcrReviewPage = lazy(() => import("./pages/OcrReviewPage"));
 const ArchiveDeletionPreview = import.meta.env.DEV ? lazy(() => import("./pages/ArchiveDeletionPreview")) : null;
 
 export default function AppShell() {
@@ -39,8 +40,10 @@ export default function AppShell() {
       <DocumentNavigationScroll />
       {!isOcrReview && <><AnalyticsTracker /><InspectletTracker /><PresenceTracker /><CookieNotice /></>}
       <InspectletRouteBoundary><Routes>
-        <Route path="/admin-control" element={<AdminPage />} />
-        <Route path="/admin-control/ocr-check" element={<OcrReviewPage />} />
+        <Route element={<Suspense fallback={<p role="status">Загрузка…</p>}><Outlet /></Suspense>}>
+          <Route path="/admin-control" element={<AdminPage />} />
+          <Route path="/admin-control/ocr-check" element={<OcrReviewPage />} />
+        </Route>
         <Route
           path="/account"
           element={
