@@ -1,12 +1,11 @@
 import { useEffect } from "react";
-import { getAiUnavailableMessage, getPhotoStatusMeta, getTextQualityMeta } from "../constants/documentStatuses";
+import { getPhotoStatusMeta } from "../constants/documentStatuses";
 import { getImprovementRequestStatusMeta } from "../constants/improvementRequestStatuses";
 import { canShowGuestDocumentSaveCta } from "../utils/guestSaveCta";
-import DocumentTextVariants, { CopyButton } from "./DocumentTextVariants";
+import DocumentResult from "./DocumentResult";
 import GuestDocumentSaveCta from "./GuestDocumentSaveCta";
 import HourglassIcon from "./HourglassIcon";
 import { trackGoal, trackGoalOnce } from "../services/analytics";
-import { getDocumentDisplayTitle } from "../utils/documentTitle";
 
 function PostAuthNextStep({ userId, processingOrdinal, onProcessAnother }) {
   useEffect(() => {
@@ -117,12 +116,9 @@ function DocumentPage({
 
   const statusMeta = getPhotoStatusMeta(info?.status);
   const Container = embedded ? "div" : "main";
-  const textQualityMeta = getTextQualityMeta(info?.textQuality);
   const createdAtLabel = formatCreatedAt(info?.createdAt);
   const processedText = info?.cleanText || "";
   const ocrText = info?.text || "";
-  const enrichmentPending = info?.status === "recognized"
-    || (info?.status === "error" && ocrText.trim() && info?.error === "Yandex GPT failed");
   const hasTags = Array.isArray(info?.tags) && info.tags.length > 0;
   const hasSideMeta = Boolean(info?.category || hasTags);
   const showGuestSaveCta = canShowGuestDocumentSaveCta({
@@ -171,58 +167,12 @@ function DocumentPage({
 
       <div className={`document-page__layout${sideFooter ? " document-page__layout--side-footer" : ""}`}>
         <section className="document-page__content">
-          {!embedded && <><div className="document-page__field">
-            <h2>{getDocumentDisplayTitle(info)}</h2>
-            {info?.title && (
-              <CopyButton
-                label="Скопировать название"
-                guideLabel={"Копировать\nзаголовок"}
-                guideAtTail
-                copied={Boolean(copiedMap?.title)}
-                onClick={() => onCopy("title", info.displayTitle || info.title)}
-              />
-            )}
-          </div>
-
-          {info?.summary && (
-            <div className="document-page__field">
-              <p className="document-page__summary">{info.summary}</p>
-              <CopyButton
-                label="Скопировать краткое описание"
-                guideLabel={"Копировать\nописание"}
-                guidePlacement="below"
-                copied={Boolean(copiedMap?.summary)}
-                onClick={() => onCopy("summary", info.summary)}
-              />
-            </div>
-          )}
-          </>}
-
-          {(info?.notes || info?.status === "recognized") && (
-            <p className="gallery__ai-note">
-              {info?.status === "recognized" ? getAiUnavailableMessage(info.error) : info.notes}
-            </p>
-          )}
-
-          {enrichmentPending && onRetryProcessing && (
-            <section className="document-improvement document-processing-retry" aria-label="Повторная обработка">
-              {retryProcessingError && <p className="document-improvement__error">{retryProcessingError}</p>}
-              <button
-                className="document-improvement__button"
-                type="button"
-                onClick={onRetryProcessing}
-                disabled={retryProcessing}
-              >
-                {retryProcessing ? "Повторяем обработку..." : "Повторить обработку"}
-              </button>
-            </section>
-          )}
-
-          {textOverride ?? <DocumentTextVariants
+          <DocumentResult
             documentId={photo.name}
             info={info}
+            embedded={embedded}
+            textOverride={textOverride}
             improvementRequest={improvementRequest}
-            textQualityMeta={textQualityMeta}
             copiedMap={copiedMap}
             onCopy={onCopy}
             authProviders={authProviders}
@@ -239,9 +189,20 @@ function DocumentPage({
             activeTab={activeTextTab}
             onTabChange={onTextTabChange}
             onVariantReady={onTextVariantReady}
-            promoteTitle={!embedded}
             autoRestoreTables={autoRestoreTables}
-            enrichmentPending={enrichmentPending}
+            retryAction={onRetryProcessing && (
+              <section className="document-improvement document-processing-retry" aria-label="Повторная обработка">
+                {retryProcessingError && <p className="document-improvement__error">{retryProcessingError}</p>}
+                <button
+                  className="document-improvement__button"
+                  type="button"
+                  onClick={onRetryProcessing}
+                  disabled={retryProcessing}
+                >
+                  {retryProcessing ? "Повторяем обработку..." : "Повторить обработку"}
+                </button>
+              </section>
+            )}
             improvementSection={showImprovementSection ? (
               <section className="document-improvement" aria-label="Улучшение распознавания">
                 {improvementRequestLoading && (
@@ -263,7 +224,7 @@ function DocumentPage({
                 )}
               </section>
             ) : null}
-          />}
+          />
 
           {showGuestSaveCta && (
             <GuestDocumentSaveCta

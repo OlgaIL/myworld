@@ -1,35 +1,43 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { normalizeOcrResult } from "../utils/ocr.js";
+import { mapGuestDocumentInfo } from "../utils/guest.js";
 import { mapPhotoInfo } from "../utils/photos.js";
 import { buildRecognizedResult } from "./partialProcessingService.js";
 import { extractDocumentTables } from "./documentTableService.js";
-import { canProcessImageWithPipeline, enrichWithPipeline, getProcessingPipelineForUser,
+import { enrichWithVerifiedOcrLayout, recognizeVerifiedOcr } from "./ocrLayoutService.js";
+import { canProcessImageWithPipeline, getProcessingPipelineForUser,
   processImageWithPipeline, recognizeWithPipeline } from "./processingPipelineService.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const mimeTypes = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
 export const audiences = ["guest", "free", "paid"];
 
-// Adapt an in-memory result to the same record mapper used by /api/photos.
-// No user document is inserted or updated.
-export function mapOcrReviewResult(id, text, result = {}, status = "processed") {
+function reviewRecord(id, text, result, status) {
   const value = status === "recognized" ? buildRecognizedResult(text, result.error) : result;
-  return mapPhotoInfo({
-    filename: String(id), status, ocr_text: text, clean_text: value.cleanText,
+  return {
+    id: String(id), filename: String(id), status, ocr_text: text, clean_text: value.cleanText,
     title: value.title, summary: value.summary, category: value.category,
     section: value.section, topic: value.topic, tags: value.tags,
     formatted_content: value.formattedContent, has_table: value.hasTable,
     has_formulas: value.hasFormulas, has_recognition_errors: value.hasRecognitionErrors,
     corrections: value.corrections, text_quality: value.textQuality,
     ai_notes: value.aiNotes ?? value.notes, error_message: value.errorMessage ?? value.error
-  });
+  };
+}
+
+// Use the product's public projection without inserting a user document.
+function mapReviewRecord(record, audience) {
+  return audience === "guest" ? mapGuestDocumentInfo(record) : mapPhotoInfo(record, { includeTableContent: true });
+}
+
+export function mapOcrReviewResult(id, text, result = {}, status = "processed", audience = "free") {
+  return mapReviewRecord(reviewRecord(id, text, result, status), audience);
 }
 
 export function createOcrReviewService({ manifestPath = process.env.OCR_REVIEW_MANIFEST_PATH
   || path.join(root, "outputs/ocr-review-dataset/manifest.json"),
-  recognize = recognizeWithPipeline, enrich = enrichWithPipeline, processImage = processImageWithPipeline,
+  recognize = recognizeWithPipeline, enrich, processImage = processImageWithPipeline,
   extractTables = extractDocumentTables, getPipeline = getProcessingPipelineForUser } = {}) {
   async function dataset() {
     const manifest = JSON.parse(await fs.readFile(manifestPath, "utf8"));
@@ -49,7 +57,7 @@ export function createOcrReviewService({ manifestPath = process.env.OCR_REVIEW_M
       || !(await fs.stat(filename)).isFile()) throw new Error("UNSAFE_CASE_IMAGE");
     return { path: filename, mime };
   }
-  const layouts = new WeakMap();
+  const runs = new WeakMap();
   return {
     async list() {
       return { cases: (await dataset()).cases.map((item) => ({ id: String(item.id), name: String(item.name || `Фото ${item.id}`) })),
@@ -62,33 +70,48 @@ export function createOcrReviewService({ manifestPath = process.env.OCR_REVIEW_M
       const pipeline = getPipeline({}, { audience });
       const startedAt = Date.now();
       const options = { persistMetrics: async () => {} };
+      const finish = (info) => ({ info, pipeline, durationMs: Date.now() - startedAt });
       let text = "", result, layout;
       if (canProcessImageWithPipeline(pipeline)) {
         result = await processImage(file.path, pipeline, options);
         text = result.ocrText || result.cleanText || "";
-        if (result.error) return { info: mapOcrReviewResult(id, "", result, "error"), pipeline, durationMs: Date.now() - startedAt };
+        if (result.error) return finish(mapOcrReviewResult(id, "", result, "error", audience));
         if (text.trim().length < 10 && result.textQuality === "no_meaningful_text") {
-          return { info: mapOcrReviewResult(id, text, {}, "no_text"), pipeline, durationMs: Date.now() - startedAt };
+          return finish(mapOcrReviewResult(id, text, {}, "no_text", audience));
         }
       } else {
-        const ocr = normalizeOcrResult(await recognize(file.path, pipeline, { captureLayout: true }));
+        const ocr = await recognizeVerifiedOcr(file.path, pipeline, { recognize });
         if (ocr.error) throw new Error("OCR_FAILED");
         text = ocr.text;
         layout = ocr.layout;
-        if (text.trim().length < 10) return { info: mapOcrReviewResult(id, text, {}, "no_text"), pipeline, durationMs: Date.now() - startedAt };
-        result = await enrich(text, pipeline, { ...options, layout });
+        if (text.trim().length < 10) return finish(mapOcrReviewResult(id, text, {}, "no_text", audience));
+        result = await enrichWithVerifiedOcrLayout(text, pipeline, { ...options, layout, enrich });
       }
-      const info = mapOcrReviewResult(id, text, result, result.error ? "recognized" : "processed");
-      if (layout) layouts.set(info, layout);
-      return { info, pipeline, durationMs: Date.now() - startedAt };
+      const record = reviewRecord(id, text, result, result.error ? "recognized" : "processed");
+      const info = mapReviewRecord(record, audience);
+      runs.set(info, { record: { ...record, storage_path: file.path, mime_type: file.mime }, layout });
+      return finish(info);
     },
-    async tables(id, info) {
-      const file = await image(id);
-      const result = await extractTables({ storage_path: file.path, mime_type: file.mime, ocr_text: info.text,
-        formatted_content: info.formattedContent },
-        { layout: layouts.get(info), loadLayout: async () => null,
+    async tables(id, info, attempt = 1) {
+      const run = runs.get(info);
+      if (!run || run.record.id !== id) throw new Error("OCR_REVIEW_RUN_EXPIRED");
+      let result;
+      try {
+        result = await extractTables(run.record, { layout: run.layout, loadLayout: async () => null,
           resolveImage: async () => (await image(id)).path });
-      return { ...info, tableStatus: result.status, tableContent: result.content || null, tableErrorCode: result.code || null };
+      } catch {
+        result = { status: "error", code: "TABLE_PROCESSING_FAILED" };
+      }
+      Object.assign(run.record, {
+        table_status: result.status,
+        table_content: result.content || null,
+        table_error_code: result.code || null,
+        table_attempts: attempt,
+        table_retry_after: result.retryAfter || null,
+        table_processing_context: result.tableContext || null,
+        table_extracted_at: new Date()
+      });
+      return mapPhotoInfo(run.record, { includeTableContent: true });
     }
   };
 }

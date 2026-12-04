@@ -19,11 +19,9 @@ import {
 } from "../repositories/photosRepository.js";
 import {
   canProcessImageWithPipeline,
-  enrichWithPipeline,
   getProcessingPipelineForUser,
   processImageWithPipeline
 } from "../services/processingPipelineService.js";
-import { normalizeOcrResult } from "../utils/ocr.js";
 import { createRequestTimer } from "../utils/performanceLog.js";
 import { getProcessingGuardError, getUserProductAccess, mapPhotoInfo } from "../utils/photos.js";
 import { buildRecognizedResult, canRetryStoredEnrichment } from "../services/partialProcessingService.js";
@@ -31,7 +29,7 @@ import { withAccountOperation } from "../services/accountOperationLocks.js";
 import { deletePhotosForUser } from "../services/photoDeletionService.js";
 import { extractDocumentTables, photoWithTableHeaderRows } from "../services/documentTableService.js";
 import { isTableSuspected } from "../utils/tableDetection.js";
-import { recognizeAndCacheOcr, loadRequisiteOcrLayout } from "../services/ocrLayoutService.js";
+import { enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout } from "../services/ocrLayoutService.js";
 import { tableFailurePolicy } from "../utils/tableFailurePolicy.js";
 import { findUserById, mapUserForSession } from "../repositories/usersRepository.js";
 
@@ -548,14 +546,12 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
         model: pipeline.ocrModel || null
       });
 
-      const rawOcrResult = await recognizeAndCacheOcr({ ...photo, storage_path: imagePath }, pipeline);
+      const ocrResult = await recognizeAndCacheOcr({ ...photo, storage_path: imagePath }, pipeline);
 
       timer.log("ocr_finished", {
         pipeline: pipeline.pipeline,
         provider: pipeline.ocrProvider
       });
-
-      const ocrResult = normalizeOcrResult(rawOcrResult);
 
       if (ocrResult.error) {
         console.error("OCR ERROR:", ocrResult.error);
@@ -595,9 +591,8 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
       textLength: text.trim().length
     });
 
-    const aiResult = await enrichWithPipeline(text, pipeline, {
-      // Both OCR capture and retry cache verify the source image hash/owner.
-      trigger: retryStoredEnrichment ? "retry" : "upload", layout: ocrLayout, layoutVerified: Boolean(ocrLayout)
+    const aiResult = await enrichWithVerifiedOcrLayout(text, pipeline, {
+      trigger: retryStoredEnrichment ? "retry" : "upload", layout: ocrLayout
     });
 
     timer.log("ai_finished", {

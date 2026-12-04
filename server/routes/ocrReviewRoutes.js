@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createOcrReviewService } from "../services/ocrReviewService.js";
+import { TABLE_ATTEMPT_LIMIT } from "../config/tableLimits.js";
 
 export function createOcrReviewRouter({ requireAdmin, service = createOcrReviewService() }) {
   const router = Router();
@@ -46,10 +47,36 @@ export function createOcrReviewRouter({ requireAdmin, service = createOcrReviewS
   router.post("/cases/:id/process", (req, res) => execute(req, res, () => service.process(req.params.id, req.body.audience)));
   router.post("/cases/:id/tables", async (req, res) => {
     const processed = cache.get(key(req));
-    if (!processed) return res.status(409).json({ error: "OCR_REVIEW_RUN_EXPIRED" });
+    if (!processed || Date.now() - processed.createdAt > 30 * 60 * 1000) {
+      return res.status(409).json({ error: "OCR_REVIEW_RUN_EXPIRED" });
+    }
     const result = await processed.promise;
-    if (!["processed", "recognized"].includes(result.info?.status)) return res.status(409).json({ error: "OCR_REVIEW_NOT_PROCESSED" });
-    return execute(req, res, async () => ({ info: await service.tables(req.params.id, result.info) }), ":tables");
+    if (result.pipeline?.audience === "guest") return res.status(403).json({ error: "TABLE_LOGIN_REQUIRED" });
+    if (result.info?.status !== "processed") return res.status(409).json({
+      error: "TABLE_DOCUMENT_NOT_READY", info: result.info
+    });
+    if (!result.info.hasTable) return res.status(409).json({ error: "TABLE_NOT_DETECTED" });
+    const currentInfo = processed.tableInfo || result.info;
+    const count = Number(processed.tableAttempts || 0);
+    if (currentInfo.tableStatus === "ready") return res.json({ info: currentInfo });
+    if (!cache.has(key(req) + ":tables")) {
+      if (currentInfo.tableFailureKind && currentInfo.tableRetryable === false) {
+        return res.status(409).json({ error: "TABLE_RETRY_NOT_USEFUL", info: currentInfo });
+      }
+      if (new Date(currentInfo.tableRetryAfter).getTime() > Date.now()) {
+        return res.status(429).json({ error: "TABLE_RETRY_LATER", info: currentInfo });
+      }
+      if (count >= TABLE_ATTEMPT_LIMIT) return res.status(409).json({ error: "TABLE_ATTEMPT_LIMIT", info: currentInfo });
+    }
+    return execute(req, res, async () => {
+      processed.tableAttempts = count + 1;
+      let info;
+      try { info = await service.tables(req.params.id, result.info, processed.tableAttempts); }
+      catch { info = { ...result.info, tableStatus: "error", tableErrorCode: "TABLE_PROCESSING_FAILED" }; }
+      processed.tableInfo = { ...info, tableAttempts: processed.tableAttempts, tableAttemptsLimit: TABLE_ATTEMPT_LIMIT,
+        tableAttemptsRemaining: Math.max(0, TABLE_ATTEMPT_LIMIT - processed.tableAttempts) };
+      return { info: processed.tableInfo };
+    }, ":tables");
   });
   return router;
 }

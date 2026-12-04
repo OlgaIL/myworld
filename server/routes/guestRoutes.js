@@ -22,13 +22,11 @@ import {
 } from "../repositories/guestSessionsRepository.js";
 import {
   canProcessImageWithPipeline,
-  enrichWithPipeline,
   getProcessingPipelineForUser,
   processImageWithPipeline
 } from "../services/processingPipelineService.js";
 import { getGuestDocumentAccess, getGuestDocumentExpiryDate, getGuestUploadGuardError, GUEST_SESSION_COOKIE_NAME, isGuestDocumentExpired, mapGuestDocumentInfo, parseCookies } from "../utils/guest.js";
-import { normalizeOcrResult } from "../utils/ocr.js";
-import { recognizeAndCacheOcr, loadRequisiteOcrLayout } from "../services/ocrLayoutService.js";
+import { enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout } from "../services/ocrLayoutService.js";
 import { createRequestTimer } from "../utils/performanceLog.js";
 import { getProcessingServiceGuardError } from "../utils/photos.js";
 import { buildRecognizedResult, canRetryStoredEnrichment } from "../services/partialProcessingService.js";
@@ -236,8 +234,7 @@ async function enrichGuestDocumentWithAi({ text, timer, trigger = "upload", layo
   });
 
   const savedLayout = layout || (document ? await loadRequisiteOcrLayout(document, { guest: true }) : null);
-  // Fresh capture and owned retry cache both verify the source image hash.
-  const aiResult = await enrichWithPipeline(text, pipeline, { trigger, layout: savedLayout, layoutVerified: Boolean(savedLayout) });
+  const aiResult = await enrichWithVerifiedOcrLayout(text, pipeline, { trigger, layout: savedLayout });
 
   timer.log("ai_finished", {
     pipeline: pipeline.pipeline,
@@ -734,14 +731,12 @@ router.post("/api/guest/upload", (req, res) => {
         model: pipeline.ocrModel || null
       });
 
-      const rawOcrResult = await recognizeAndCacheOcr(guestDocument, pipeline, { guest: true });
+      const ocrResult = await recognizeAndCacheOcr(guestDocument, pipeline, { guest: true });
 
       timer.log("ocr_finished", {
         pipeline: pipeline.pipeline,
         provider: pipeline.ocrProvider
       });
-
-      const ocrResult = normalizeOcrResult(rawOcrResult);
 
       if (ocrResult.error) {
         const updatedDocument = await updateGuestDocumentStatus(guestDocument.id, "error", ocrResult.error);

@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import { query } from "../db/index.js";
 import { matchesOcrLayout } from "../utils/ocrLayout.js";
 import { normalizeOcrResult } from "../utils/ocr.js";
-import { recognizeWithPipeline } from "./processingPipelineService.js";
+import { enrichWithPipeline, recognizeWithPipeline } from "./processingPipelineService.js";
 import { isRequisiteLayoutEnabled } from "./requisiteProcessingService.js";
 import { isStatementHeadingOrderEnabled } from "./statementHeadingPreviewService.js";
 
@@ -32,11 +32,33 @@ export async function loadPhotoOcrLayout(photo, runQuery = query) {
   return result.rows[0]?.artifact || null;
 }
 
+export async function recognizeVerifiedOcr(imagePath, pipeline, {
+  recognize = recognizeWithPipeline, readImage = fs.readFile, image
+} = {}) {
+  if (pipeline.ocrProvider !== "google") {
+    const { text, error } = normalizeOcrResult(await recognize(imagePath, pipeline));
+    return { text, error };
+  }
+  const source = image ?? await readImage(imagePath);
+  const result = normalizeOcrResult(await recognize(imagePath, pipeline, { captureLayout: true }));
+  if (!result.error && result.layout && !matchesOcrLayout(result.layout, source)) {
+    throw new Error("OCR_IMAGE_CHANGED");
+  }
+  return result;
+}
+
+// Callers pass layouts from verified capture or the verified retry cache.
+export function enrichWithVerifiedOcrLayout(text, pipeline, {
+  layout = null, trigger, persistMetrics, enrich = enrichWithPipeline
+} = {}) {
+  return enrich(text, pipeline, { layout, layoutVerified: Boolean(layout), trigger, persistMetrics });
+}
+
 // Persist immediately after OCR, before the text LLM. A failed enrichment/restart
 // must not throw away a paid OCR result. Ownership is checked again in the write.
 export async function recognizeAndCacheOcr(document, pipeline, { guest = false,
   recognize = recognizeWithPipeline, runQuery = query, readImage = fs.readFile } = {}) {
-  if (pipeline.ocrProvider !== "google") return recognize(document.storage_path, pipeline);
+  if (pipeline.ocrProvider !== "google") return recognizeVerifiedOcr(document.storage_path, pipeline, { recognize });
   const ownerId = guest ? document.guest_session_id : document.user_id;
   const parent = guest ? "guest_documents" : "photos";
   const owner = guest ? "guest_session_id" : "user_id";
@@ -46,11 +68,8 @@ export async function recognizeAndCacheOcr(document, pipeline, { guest = false,
   const image = await readImage(document.storage_path);
   const layout = cached.rows[0]?.artifact;
   if (matchesOcrLayout(layout, image)) return { text: layout.text, error: null, layout, reused: true };
-  const result = normalizeOcrResult(await recognize(document.storage_path, pipeline, { captureLayout: true }));
+  const result = await recognizeVerifiedOcr(document.storage_path, pipeline, { recognize, image });
   if (result.error || !result.layout) return result;
-  if (!matchesOcrLayout(result.layout, image)) {
-    throw new Error("OCR_IMAGE_CHANGED");
-  }
   const saved = await runQuery(`insert into document_ocr_layouts (${column}, artifact)
     select id, $3::jsonb from ${parent} where id = $1 and ${owner} = $2
     on conflict (${column}) do update set artifact = excluded.artifact, created_at = now()
