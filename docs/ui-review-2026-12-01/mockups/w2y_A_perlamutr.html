@@ -1,0 +1,512 @@
+<!-- Как это сделано (вариант A «Перламутр», Word2you)
+1. Фон-«сияние»: 4 fixed-пятна (div) с filter:blur(70px), цвета лаванда/розовый/небо/персик, медленные keyframes translate (26-34 с). На телефоне остаются 2 пятна. В React: один компонент <Aurora/>, чистый CSS.
+2. Матовое стекло: .glass = rgba(255,255,255,.58) + backdrop-filter: blur(18px) saturate(1.4) + светлая кромка 1px + мягкая тень. Нужен -webkit-backdrop-filter для Safari.
+3. Голографическая рамка (эффект 1): @property --angle (<angle>) + conic-gradient(from var(--angle), индиго, розовый, циан), keyframes крутят --angle 0→360deg за 9 с; та же заливка в ::before с blur(22px) даёт свечение наружу. :hover ускоряет (3 с). Внутри карточка со своим фоном. Тот же приём у «Стандарта» в пакетах.
+4. «Остров» (эффект 2): фиксированная пилюля #1b1f3b с прозрачностью; data-state="idle|work|done" меняет width/height через transition, три слоя содержимого перекрёстно проявляются по opacity. В работе — радужная полоска (background-position анимируется). Состояние ставит JS: runDemo() → work → через 3,2 с done → через 3 с idle. В React: useState + data-state.
+5. Сканер на фото: @property --p (<percentage>) анимируется 0→100%; линия-сканер стоит на top:var(--p), напечатанный слой открывается clip-path: inset(0 0 calc(100% - var(--p)) 0). Теги «вылетают» keyframes с задержкой i*120мс. Распознавания в мокапе нет — настоящий результат подставляется из ответа сервера.
+6. Переливающееся слово: background-clip:text, градиент 300% ширины, анимация background-position (12 с).
+7. Блик по кнопке: ::after со скошенным белым градиентом, translateX по keyframes (короткий пробег раз в 6 с).
+8. Плитки: блик следует за указателем — JS пишет --mx/--my, ::before рисует radial-gradient в этой точке. На сенсорном экране не нужен.
+9. Reduced motion: все анимации выключены, демонстрация сразу показывает итоговое состояние.
+10. Страницы: <main data-page> + location.hash; суффикс -demo застывает демонстрацию. Посадочная — один шаблон, 4 набора данных (объект T в скрипте), переключатель меняет hash.
+Шрифты: Onest и Caveat (Google Fonts), запасные системные. Картинок нет: «фото» — CSS (тетрадная линовка + рукописный шрифт). -->
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word2you — мокап A «Перламутр»</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Onest:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+@property --angle{syntax:'<angle>';inherits:true;initial-value:0deg}
+@property --p{syntax:'<percentage>';inherits:true;initial-value:0%}
+:root{--ink:#1c2040;--mut:#464c6e;--indigo:#4f46e5;--g:linear-gradient(90deg,#6366f1,#ec4899,#06b6d4);--r:28px;
+--font:'Onest',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;--hand:'Caveat','Segoe Script','Bradley Hand',cursive}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:#f6f7fb;color:var(--ink);font:400 17px/1.55 var(--font);padding-top:36px;overflow-x:hidden;min-height:100vh}
+a{color:inherit}
+h1,h2,h3,h4{margin:0;line-height:1.08;letter-spacing:-.02em;font-weight:800}
+p{margin:0}
+:focus-visible{outline:3px solid #4f46e5;outline-offset:3px;border-radius:10px}
+
+/* служебная полоса */
+.mockbar{position:fixed;top:0;left:0;right:0;height:36px;background:#e4e5ea;color:#3c3f4a;font:500 13px/36px system-ui,Arial,sans-serif;display:flex;gap:16px;padding:0 14px;z-index:200;border-bottom:1px solid #cfd1d8}
+.mockbar b{white-space:nowrap;font-weight:600}
+.mockbar nav{display:flex;gap:12px;margin-left:auto;overflow-x:auto;white-space:nowrap;scrollbar-width:none;min-width:0}
+.mockbar nav::-webkit-scrollbar{display:none}
+.mockbar a{text-decoration:none;color:#3c3f4a;padding:0 4px}
+.mockbar a.on{color:#4f46e5;font-weight:700;text-decoration:underline}
+
+/* фон-сияние */
+.aurora{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.aurora i{position:absolute;border-radius:50%;filter:blur(70px);opacity:.75;will-change:transform}
+.aurora i:nth-child(1){width:46vw;height:46vw;left:-8vw;top:-10vw;background:#c7c2ff;animation:f1 30s ease-in-out infinite alternate}
+.aurora i:nth-child(2){width:40vw;height:40vw;right:-6vw;top:6vh;background:#ffc9e3;animation:f2 26s ease-in-out infinite alternate}
+.aurora i:nth-child(3){width:44vw;height:44vw;left:18vw;bottom:-18vw;background:#bfe3ff;animation:f3 34s ease-in-out infinite alternate}
+.aurora i:nth-child(4){width:30vw;height:30vw;right:6vw;bottom:-6vw;background:#ffe1c4;animation:f1 28s ease-in-out infinite alternate-reverse}
+@keyframes f1{to{transform:translate(12vw,8vh) scale(1.12)}}
+@keyframes f2{to{transform:translate(-14vw,10vh) scale(.9)}}
+@keyframes f3{to{transform:translate(10vw,-12vh) scale(1.1)}}
+
+/* стекло */
+.glass{background:rgba(255,255,255,.58);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);border:1px solid rgba(255,255,255,.85);box-shadow:0 10px 40px rgba(60,60,120,.10),inset 0 1px 0 rgba(255,255,255,.9)}
+
+/* остров */
+.island{position:fixed;top:46px;left:50%;transform:translateX(-50%);height:40px;width:252px;border-radius:24px;background:rgba(27,31,59,.9);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#fff;z-index:150;overflow:hidden;box-shadow:0 10px 30px rgba(27,31,59,.28);transition:width .6s cubic-bezier(.3,1.3,.5,1),height .5s,box-shadow .5s;font-size:14px;font-weight:500}
+.island[data-state=work]{width:300px}
+.island[data-state=done]{width:272px;box-shadow:0 10px 36px rgba(99,102,241,.45)}
+.isl-s{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 16px;opacity:0;transform:scale(.92);transition:opacity .3s,transform .4s;white-space:nowrap}
+.island[data-state=idle] .s-idle,.island[data-state=work] .s-work,.island[data-state=done] .s-done{opacity:1;transform:none;transition-delay:.15s}
+.dot{width:12px;height:12px;border-radius:50%;background:conic-gradient(#6366f1,#ec4899,#06b6d4,#6366f1);flex:none}
+.bar{flex:none;width:84px;height:5px;border-radius:5px;background:rgba(255,255,255,.2);overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#6366f1,#ec4899,#06b6d4,#6366f1,#ec4899);background-size:200% 100%;animation:run 1.2s linear infinite}
+@keyframes run{to{background-position:-200% 0}}
+.chk{width:20px;height:20px;border-radius:50%;background:#34d399;display:grid;place-items:center;flex:none}
+
+/* контейнер */
+.wrap{max-width:1200px;margin:0 auto;padding:0 24px}
+header.top{margin:58px auto 0;max-width:1200px;padding:0 24px}
+.cap{display:flex;align-items:center;gap:20px;border-radius:999px;padding:10px 12px 10px 24px}
+.logo{display:flex;align-items:baseline;gap:8px;text-decoration:none;font-weight:800;font-size:22px;letter-spacing:-.02em}
+.logo span{font:600 28px/1 var(--hand);color:#4f46e5;transform:rotate(-3deg);display:inline-block}
+.cap nav{display:flex;gap:6px;margin-left:auto}
+.cap nav a{text-decoration:none;font-weight:500;padding:10px 16px;border-radius:999px;color:var(--mut)}
+.cap nav a:hover{background:rgba(255,255,255,.8);color:var(--ink)}
+
+/* кнопки */
+.btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 28px;border:0;border-radius:16px;background:#4f46e5;color:#fff;font:600 17px/1 var(--font);cursor:pointer;text-decoration:none;box-shadow:0 8px 22px rgba(79,70,229,.35);transition:transform .2s,box-shadow .2s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(79,70,229,.42)}
+.btn::after{content:'';position:absolute;top:0;bottom:0;left:-60%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-20deg);animation:shine 6s ease-in-out infinite}
+@keyframes shine{0%,70%{left:-60%}100%{left:130%}}
+.btn.sm{min-height:44px;padding:0 20px;font-size:16px;border-radius:999px;box-shadow:none}
+.btn.sm::after{display:none}
+.ghost{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border-radius:14px;border:1px solid rgba(79,70,229,.35);background:rgba(255,255,255,.6);color:#3730a3;font:600 16px/1 var(--font);cursor:pointer;text-decoration:none}
+.ghost:hover{background:#fff}
+.iri{background:linear-gradient(90deg,#6366f1,#ec4899,#06b6d4,#6366f1);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shift 12s linear infinite}
+@keyframes shift{to{background-position:-300% 0}}
+
+/* голографическая рамка */
+.holo{position:relative;isolation:isolate;border-radius:30px;padding:2px;animation:spin 9s linear infinite}
+.holo,.holo::before{background:conic-gradient(from var(--angle),#6366f1,#ec4899,#06b6d4,#8b8cff,#f9a8d4,#6366f1)}
+.holo::before{content:'';position:absolute;inset:0;border-radius:inherit;filter:blur(22px);opacity:.5;z-index:-1}
+.holo:hover{animation-duration:3s}
+@keyframes spin{to{--angle:360deg}}
+.holo>.in{border-radius:28px;background:rgba(250,250,255,.92);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+
+/* главная */
+main[data-page]{display:none}
+main[data-page].on{display:block}
+.hero{display:grid;grid-template-columns:1.02fr .98fr;gap:40px;align-items:center;padding:56px 24px 40px;max-width:1200px;margin:0 auto}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;font-weight:600;font-size:14px;color:#3730a3;margin-bottom:18px}
+h1{font-size:clamp(36px,4.6vw,64px)}
+.lead{font-size:18px;color:var(--mut);margin:18px 0 26px;max-width:540px}
+.dz{padding:28px;display:flex;flex-direction:column;align-items:flex-start;gap:14px}
+.dz .drop{font-weight:600;color:var(--mut);font-size:15px}
+.dz .row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.dz .free{font-weight:600;font-size:15px}
+.dz .fine{font-size:13px;color:#5a607f}
+.dz .row2{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+
+/* демонстрация */
+.demo{border-radius:var(--r);padding:16px;--p:0%;position:relative}
+.demo.done{--p:100%}
+.demo.scan{animation:scanp 3s cubic-bezier(.45,0,.5,1) forwards}
+@keyframes scanp{to{--p:100%}}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.tabs button{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid transparent;background:transparent;font:600 15px var(--font);color:var(--mut);cursor:pointer}
+.tabs button[aria-selected=true]{background:#fff;color:#3730a3;border-color:rgba(79,70,229,.25);box-shadow:0 4px 14px rgba(79,70,229,.12)}
+.paper{position:relative;height:262px;border-radius:14px;overflow:hidden;background:#fffefb;box-shadow:0 6px 24px rgba(40,40,90,.16);transform:rotate(-.8deg)}
+.hand{position:absolute;inset:0;padding:12px 16px 0 58px;font:500 25px/30px var(--hand);color:#2b3a8c;background:repeating-linear-gradient(transparent 0 29px,#cfe0ff 29px 30px)}
+.hand::before{content:'';position:absolute;left:44px;top:0;bottom:0;width:2px;background:#f6a9bd}
+.hand p{margin:0}
+.hand table{border-collapse:collapse;font:500 23px/1 var(--hand);margin-top:6px}
+.hand td,.hand th{border:1.6px solid #2b3a8c;padding:5px 12px;text-align:left;font-weight:500}
+.print{position:absolute;inset:0;background:#fff;padding:16px 20px;font:400 15px/1.5 var(--font);color:var(--ink);clip-path:inset(0 0 calc(100% - var(--p)) 0)}
+.print h4{font-size:20px;margin-bottom:6px}
+.print ol,.print ul{margin:6px 0 0;padding-left:22px}
+.print table,.printbox table{border-collapse:collapse;width:100%;font-size:15px}
+.print th,.printbox th{background:#eef0ff;text-align:left;padding:7px 12px;border-bottom:2px solid #c7c9f5}
+.print td,.printbox td{padding:7px 12px;border-bottom:1px solid #e5e7f3}
+.scanline{position:absolute;left:0;right:0;top:var(--p);height:3px;margin-top:-1px;background:linear-gradient(90deg,#6366f1,#ec4899,#06b6d4);box-shadow:0 0 16px 4px rgba(236,72,153,.5),0 0 28px 8px rgba(99,102,241,.35);opacity:0}
+.demo.scan .scanline,.demo.mid .scanline{opacity:1}
+.demo.mid{--p:55%}
+.res{position:relative}
+.skel{display:none;position:absolute;left:0;right:0;top:14px;padding:0 6px}
+.demo.mid .skel,.demo.scan .skel{display:block}
+.demo.mid .hint{display:none}
+.skel i{display:block;height:14px;border-radius:8px;margin-bottom:10px;background:linear-gradient(100deg,#e3e5fb 20%,#fbd5ea 40%,#c9f1f8 60%,#e3e5fb 80%);background-size:300% 100%;animation:shim 2.2s linear infinite}
+.skel i:nth-child(2){width:72%}
+.skel .sp{display:flex;gap:8px;margin-top:14px}
+.skel .sp i{width:72px;height:26px;border-radius:999px;margin:0}
+@keyframes shim{to{background-position:-300% 0}}
+.res{padding:14px 6px 2px;min-height:96px}
+.res .sum{opacity:0;transform:translateY(8px);transition:.5s .1s}
+.res .hint{position:absolute;left:0;right:0;padding:0 6px;color:var(--mut);font-size:15px}
+.demo.done .hint,.demo.scan .hint{display:none}
+.demo.done .sum{opacity:1;transform:none}
+.sum b{color:#3730a3}
+.tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.tag{padding:5px 14px;border-radius:999px;font-weight:600;font-size:14px;background:#fff;border:1px solid rgba(99,102,241,.3);color:#3730a3;opacity:0}
+.tag:nth-child(2){color:#9d174d;border-color:rgba(236,72,153,.35)}
+.tag:nth-child(3){color:#0e7490;border-color:rgba(6,182,212,.4)}
+.demo.done .tag{animation:fly .6s cubic-bezier(.3,1.5,.5,1) both}
+.demo.done .tag:nth-child(2){animation-delay:.12s}
+.demo.done .tag:nth-child(3){animation-delay:.24s}
+@keyframes fly{from{opacity:0;transform:translate(-30px,-60px) scale(.6)}to{opacity:1;transform:none}}
+
+/* секции */
+section{padding:48px 0}
+h2{font-size:clamp(30px,3.4vw,44px);margin-bottom:24px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.tile{position:relative;display:flex;flex-direction:column;gap:10px;padding:26px 22px;border-radius:var(--r);text-decoration:none;overflow:hidden;transition:transform .25s}
+.tile:hover{transform:translateY(-4px)}
+.tile::before{content:'';position:absolute;inset:0;border-radius:inherit;background:radial-gradient(260px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.95),rgba(255,255,255,0) 60%);opacity:0;transition:opacity .3s;pointer-events:none}
+.tile:hover::before{opacity:1}
+.tile>*{position:relative}
+.tile h3{font-size:21px}
+.tile p{color:var(--mut);font-size:15px}
+.tile .go{margin-top:auto;font-weight:600;color:#3730a3;font-size:15px}
+.ico{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,#e0e0ff,#ffd9ec)}
+.ico svg{width:24px;height:24px;stroke:#4338ca;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.price-line{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center;justify-content:space-between;padding:26px 32px;border-radius:var(--r);font-size:20px;font-weight:600}
+.cta{text-align:center;padding:48px 24px;border-radius:36px;margin:16px 0 0}
+.cta h2{margin-bottom:12px}
+.cta p{color:var(--mut);margin-bottom:22px}
+footer{max-width:1200px;margin:32px auto 0;padding:24px 24px 90px;display:flex;flex-wrap:wrap;gap:10px 28px;color:var(--mut);font-size:15px}
+footer a{text-decoration:none;padding:6px 0;min-height:32px}
+footer a:hover{color:var(--ink);text-decoration:underline}
+
+/* посадочная */
+.switch{display:flex;gap:4px;padding:5px;border-radius:999px;width:max-content;max-width:100%;overflow-x:auto;margin:34px auto 0;scrollbar-width:none}
+.switch::-webkit-scrollbar{display:none}
+.switch a{white-space:nowrap;text-decoration:none;min-height:44px;display:inline-flex;align-items:center;padding:0 18px;border-radius:999px;font-weight:600;font-size:15px;color:var(--mut)}
+.switch a.on{background:#4f46e5;color:#fff}
+.lhero{display:grid;grid-template-columns:1.05fr .95fr;gap:40px;align-items:center;padding:44px 24px 20px;max-width:1200px;margin:0 auto}
+.ex{display:grid;grid-template-columns:1fr 64px 1fr;align-items:center;gap:8px;padding:28px;border-radius:var(--r)}
+.ex .arrow{font-size:34px;text-align:center;color:#6366f1;animation:nudge 2.4s ease-in-out infinite}
+@keyframes nudge{50%{transform:translateX(6px)}}
+.cap2{font-size:14px;font-weight:600;color:var(--mut);margin-bottom:8px}
+.sheet{position:relative;height:250px}
+.sheet .paper{height:100%}
+.printbox{background:#fff;border-radius:14px;padding:16px 20px;min-height:250px;font-size:15px;box-shadow:0 6px 24px rgba(40,40,90,.12);border:1px solid #eceefb}
+.printbox h4{font-size:20px;margin-bottom:6px}
+.printbox ol,.printbox ul{margin:6px 0 0;padding-left:22px}
+.stack{position:relative;height:250px}
+.stack .paper{position:absolute;width:78%;height:210px}
+.stack .paper:nth-child(1){left:0;top:30px;transform:rotate(-6deg)}
+.stack .paper:nth-child(2){left:10%;top:14px;transform:rotate(2deg)}
+.stack .paper:nth-child(3){left:20%;top:0;transform:rotate(-1deg)}
+.stack .hand{font-size:22px}
+.recs{display:flex;flex-direction:column;gap:10px}
+.rec{background:#fff;border:1px solid #eceefb;border-radius:14px;padding:12px 16px;box-shadow:0 4px 14px rgba(40,40,90,.08);font-size:15px}
+.rec b{display:block}
+.rec span{color:var(--mut);font-size:13px}
+.book{height:100%;background:linear-gradient(100deg,#f3ead8,#fbf6ea 12%,#fffdf6 50%,#f7efdc);border-radius:10px;padding:16px 24px;font:400 14px/1.5 Georgia,'Times New Roman',serif;color:#3a3326;transform:perspective(600px) rotateY(4deg) rotate(-1deg);box-shadow:0 8px 26px rgba(60,50,20,.25)}
+.book h5{font:700 17px Georgia,serif;margin:0 0 8px}
+.uses{display:flex;flex-wrap:wrap;gap:12px;margin:28px 0 22px}
+.use{padding:12px 20px;border-radius:999px;font-weight:600;display:flex;align-items:center;gap:10px}
+.use::before{content:'';width:10px;height:10px;border-radius:50%;background:var(--g)}
+.repeat{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding-bottom:20px}
+
+/* пакеты */
+.phead{text-align:center;padding:56px 24px 12px;max-width:820px;margin:0 auto}
+.phead h1{margin-bottom:16px}
+.phead p{color:var(--mut);font-size:18px}
+.packs{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;align-items:stretch;margin-top:36px}
+.price{position:relative;border-radius:var(--r);padding:28px 24px;display:flex;flex-direction:column;gap:6px;overflow:hidden}
+.price::before{content:'';position:absolute;inset:0;border-radius:inherit;background:radial-gradient(260px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.95),rgba(255,255,255,0) 60%);opacity:0;transition:opacity .3s;pointer-events:none}
+.price:hover::before{opacity:1}
+.price>*{position:relative}
+.price h3{font-size:22px}
+.price .n{color:var(--mut);font-weight:500}
+.price .rub{font-size:38px;font-weight:800;letter-spacing:-.02em;margin-top:10px}
+.price .rub{margin-bottom:16px}
+.price.glass .btn{background:rgba(255,255,255,.6);color:#3730a3;border:1px solid rgba(79,70,229,.4);box-shadow:none}
+.price.glass .btn::after{display:none}
+.ckm{display:none}
+.price .btn{margin-top:auto;width:100%;padding:0 12px;font-size:16px}
+.holo.std{border-radius:30px}
+.holo.std .in{padding:34px 24px;height:100%;display:flex;flex-direction:column;gap:6px;position:relative}
+.holo.std .in>*{position:relative}
+.badge{align-self:flex-start;padding:5px 14px;border-radius:999px;font-weight:700;font-size:13px;color:#fff;background:linear-gradient(90deg,#6366f1,#ec4899)}
+.pnote{text-align:center;margin:36px auto 0;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:18px}
+
+/* cookie */
+.cookie{position:fixed;left:16px;bottom:16px;z-index:140;max-width:300px;padding:14px 16px;border-radius:20px;font-size:14px;line-height:1.4}
+.cookie div{display:flex;gap:8px;margin-top:10px}
+.cookie button{min-height:44px;flex:1;border-radius:12px;font:600 14px var(--font);cursor:pointer;border:1px solid rgba(79,70,229,.35);background:#fff;color:#3730a3}
+.cookie button.ok{background:#4f46e5;color:#fff;border-color:#4f46e5}
+.cookie.gone{display:none}
+
+@media (max-width:980px){
+ .hero,.lhero{grid-template-columns:1fr}
+ .tiles,.packs{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:720px){
+ body{font-size:16px}
+ .aurora i:nth-child(3),.aurora i:nth-child(4){display:none}
+ .aurora i{filter:blur(50px)}
+ header.top{padding:0 12px}
+ .cap{padding:8px 8px 8px 18px;gap:8px}
+ .cap nav a.hm{display:none}
+ .cap nav a{padding:10px 10px}
+ .logo{font-size:20px}
+ .hero,.lhero{padding:26px 16px 24px;gap:16px}
+ .lead{font-size:15px;line-height:1.4;margin:10px 0 12px}
+ .dz .free{font-size:14px}
+ .dz .row{gap:8px}
+ .dz{padding:14px!important}
+ .hero .chip{display:none}
+ .hero{padding-top:18px}
+ h1{font-size:34px}
+ .dz{gap:10px}
+ .dz{padding:18px}
+ .dz .drop{display:none}
+ .btn{width:100%}
+ .tiles,.packs{grid-template-columns:1fr}
+ .wrap{padding:0 16px}
+ .ex{grid-template-columns:1fr;padding:18px}
+ .ex .arrow{transform:rotate(90deg);animation:none}
+ .cookie{right:12px;left:12px;max-width:none;bottom:8px;padding:8px 10px;display:flex;align-items:center;gap:8px;font-size:13px;line-height:1.2;border-radius:16px}
+ .cookie.gone{display:none}
+ .ckd{display:none}.ckm{display:block;flex:1;min-width:0}
+ .cookie div{margin-top:0;flex:none;gap:6px}
+ .cookie button{min-height:44px;flex:none;padding:0 10px;font-size:13px}
+ .price-line{padding:20px;font-size:18px}
+ .paper{height:250px}
+ footer{padding:16px 16px 110px}
+ .holo.std .in{padding:30px 22px}
+ .mockbar b{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation:none!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+ .tag{opacity:1}
+}
+</style>
+</head>
+<body>
+<div class="mockbar"><b>Мокап · A «Перламутр»</b>
+<nav id="mnav"><a href="#home">home</a><a href="#home-demo">home-demo</a><a href="#landing">landing</a><a href="#landing-table">landing-table</a><a href="#landing-batch">landing-batch</a><a href="#landing-photo">landing-photo</a><a href="#pricing">pricing</a></nav></div>
+
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+
+<div class="island" id="island" data-state="idle" role="status" aria-live="polite">
+ <div class="isl-s s-idle"><span class="dot"></span>5 бесплатных обработок</div>
+ <div class="isl-s s-work">Распознаём…<span class="bar"><i></i></span></div>
+ <div class="isl-s s-done"><span class="chk"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.5l2.4 2.4 4.6-5.4"/></svg></span><span id="doneTxt">Готово · 3 тега</span></div>
+</div>
+
+<header class="top"><div class="cap glass">
+ <a class="logo" href="#home" aria-label="Word2you — на главную">Word2you<span>Записи</span></a>
+ <nav><a class="hm" href="#features" data-go="features">Возможности</a><a href="#pricing">Цены</a><a class="hm" href="#about" data-go="about">О проекте</a></nav>
+ <a class="btn sm" href="#login" data-stub>Вход</a>
+</div></header>
+
+<!-- ГЛАВНАЯ -->
+<main data-page="home">
+ <div class="hero">
+  <div>
+   <span class="chip glass"><span class="dot"></span>Распознавание рукописи и печати</span>
+   <h1>Сфотографируйте запись — получите <span class="iri">текст</span></h1>
+   <p class="lead">Конспект, рецепт или документ: распознаем, оформим и сохраним в личный архив.</p>
+   <div class="holo"><div class="in dz">
+     <span class="drop">Перетащите фото сюда или нажмите кнопку</span>
+     <div class="row"><button class="btn" data-run>Выбрать фото</button><span class="free">5 обработок бесплатно · без регистрации</span></div>
+     <div class="row2"><button class="ghost" data-run>Посмотреть на примере</button><span class="fine">JPEG, PNG, WEBP до 10 МБ</span></div>
+   </div></div>
+  </div>
+  <div class="demo glass" id="demo">
+   <div class="tabs" role="tablist" aria-label="Образец">
+    <button role="tab" data-s="0" aria-selected="true">Конспект</button><button role="tab" data-s="1" aria-selected="false">Рецепт</button><button role="tab" data-s="2" aria-selected="false">Таблица</button>
+   </div>
+   <div class="paper"><div class="hand" id="hand"></div><div class="print" id="print"></div><i class="scanline"></i></div>
+   <div class="res"><p class="hint">Так выглядит ваша запись: фото читается сверху вниз, текст проступает на месте рукописи.</p><div class="skel" aria-hidden="true"><i></i><i></i><div class="sp"><i></i><i></i><i></i></div></div><p class="sum"><b>Резюме.</b> <span id="sum"></span></p><div class="tags" id="tags"></div></div>
+  </div>
+ </div>
+
+ <div class="wrap">
+  <section id="features">
+   <h2>Что умеет</h2>
+   <div class="tiles">
+    <a class="tile glass" href="#landing"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20l4-1 11-11a2.1 2.1 0 00-3-3L5 16l-1 4z"/><path d="M14 7l3 3"/></svg></span><h3>Рукопись</h3><p>Почерк с фото превращается в печатный текст, который можно править.</p><span class="go">Подробнее →</span></a>
+    <a class="tile glass" href="#landing-table"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 10h17M9.5 4.5v15"/></svg></span><h3>Таблица</h3><p>Расписание или смета на бумаге станут таблицей со строками и столбцами.</p><span class="go">Подробнее →</span></a>
+    <a class="tile glass" href="#landing-batch"><span class="ico"><svg viewBox="0 0 24 24"><rect x="7" y="3.5" width="13" height="14" rx="2"/><path d="M4 7v12a1.5 1.5 0 001.5 1.5H16"/></svg></span><h3>Несколько фото</h3><p>Загрузите стопку страниц за раз: каждая станет отдельной записью.</p><span class="go">Подробнее →</span></a>
+    <a class="tile glass" href="#landing-photo"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h3l1.5-2h7L17 7h3v12H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span><h3>Фото в текст</h3><p>Страница учебника или слайд — текст, который можно скопировать.</p><span class="go">Подробнее →</span></a>
+   </div>
+  </section>
+
+  <section style="padding-top:8px">
+   <div class="price-line glass"><span>5 бесплатно без регистрации, ещё 10 после входа, дальше пакеты от 99 ₽</span><a class="ghost" href="#pricing">Посмотреть пакеты</a></div>
+  </section>
+
+  <div class="cta glass" id="cta">
+   <h2>Попробуйте на своей <span class="iri">записи</span></h2>
+   <p>Первые 5 обработок бесплатны, регистрация не нужна.</p>
+   <button class="btn" data-run>Выбрать фото</button>
+  </div>
+ </div>
+</main>
+
+<!-- ПОСАДОЧНАЯ -->
+<main data-page="landing">
+ <nav class="switch glass" id="switch" aria-label="Задачи">
+  <a href="#landing" data-k="hand">Рукопись</a><a href="#landing-table" data-k="table">Таблица</a><a href="#landing-batch" data-k="batch">Несколько фото</a><a href="#landing-photo" data-k="photo">Фото в текст</a>
+ </nav>
+ <div class="lhero">
+  <div>
+   <span class="chip glass"><span class="dot"></span><span id="lLabel"></span></span>
+   <h1 id="lTitle"></h1>
+   <p class="lead" id="lLead"></p>
+  </div>
+  <div class="holo"><div class="in dz">
+    <span class="drop">Перетащите фото сюда или нажмите кнопку</span>
+    <div class="row"><button class="btn" id="lBtn" data-run></button></div>
+    <div class="row2"><button class="ghost" id="lBtn2" data-run style="display:none">Сначала попробовать одно фото</button><span class="free" id="lFree"></span></div>
+    <span class="fine">JPEG, PNG, WEBP до 10 МБ</span>
+  </div></div>
+ </div>
+ <div class="wrap">
+  <section style="padding-top:20px">
+   <div class="ex glass" id="lEx"></div>
+   <div class="uses" id="lUses"></div>
+   <div class="repeat"><button class="btn" id="lBtn3" data-run></button></div>
+  </section>
+ </div>
+</main>
+
+<!-- ПАКЕТЫ -->
+<main data-page="pricing">
+ <div class="phead">
+  <h1>Пакеты <span class="iri">обработок</span></h1>
+  <p>Сначала бесплатно: 5 без регистрации и ещё 10 после входа. Пакет нужен, когда они закончатся. Обработки не сгорают.</p>
+ </div>
+ <div class="wrap">
+  <div class="packs">
+   <div class="price glass"><h3>Старт</h3><span class="n">20 обработок</span><div class="rub">99 ₽</div><a class="btn" href="#login" data-stub>Войти и оплатить</a></div>
+   <div class="price glass"><h3>Мини</h3><span class="n">50 обработок</span><div class="rub">290 ₽</div><a class="btn" href="#login" data-stub>Войти и оплатить</a></div>
+   <div class="holo std"><div class="in price"><span class="badge">Хороший выбор</span><h3>Стандарт</h3><span class="n">150 обработок</span><div class="rub">590 ₽</div><a class="btn" href="#login" data-stub>Войти и оплатить</a></div></div>
+   <div class="price glass"><h3>Макси</h3><span class="n">500 обработок</span><div class="rub">1 490 ₽</div><a class="btn" href="#login" data-stub>Войти и оплатить</a></div>
+  </div>
+  <div class="pnote"><p>Что считается обработкой: одно фото — одна обработка.</p><a class="ghost" href="#home">Сначала попробовать бесплатно</a></div>
+ </div>
+</main>
+
+<footer id="about"><a href="#about" data-stub>О проекте</a><a href="#pricing">Пакеты</a><a href="#terms" data-stub>Пользовательское соглашение</a><a href="#privacy" data-stub>Политика персональных данных</a></footer>
+
+<div class="cookie glass" id="cookie" role="dialog" aria-label="Cookie"><span class="ckd">Мы используем cookie, чтобы сайт работал удобнее.</span><span class="ckm">Cookie — только для работы сайта</span><div><button id="ckNo">Отклонить</button><button class="ok" id="ckYes">Принять</button></div></div>
+
+<script>
+(function(){
+var $=function(s,r){return (r||document).querySelector(s)},$$=function(s,r){return [].slice.call((r||document).querySelectorAll(s))};
+var reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+var isl=$('#island'),demo=$('#demo'),tm=[];
+var S=[
+ {hand:'<p>Биология, 14 мая.</p><p>Фотосинтез — растения превращают свет в энергию.</p><p>1) Световая фаза — в мембранах хлоропластов.</p><p>2) Темновая фаза — синтез глюкозы.</p>',
+  print:'<h4>Фотосинтез</h4><p>Биология, 14 мая. Фотосинтез — растения превращают свет в энергию.</p><ol><li>Световая фаза — в мембранах хлоропластов.</li><li>Темновая фаза — синтез глюкозы.</li></ol>',
+  sum:'Две фазы фотосинтеза и где они проходят',tags:['учёба','биология','конспект']},
+ {hand:'<p>Сырники.</p><p>Творог 500 г, яйцо 1 шт, мука 3 ст. л., сахар 2 ст. л.</p><p>Жарить по 3 мин с каждой стороны.</p>',
+  print:'<h4>Сырники</h4><ul><li>Творог — 500 г</li><li>Яйцо — 1 шт</li><li>Мука — 3 ст. л.</li><li>Сахар — 2 ст. л.</li></ul><p style="margin-top:8px">Жарить по 3 мин с каждой стороны.</p>',
+  sum:'Сырники: 4 ингредиента, 6 минут',tags:['рецепты','завтрак']},
+ {hand:'<table><tr><td>Пн</td><td>Алгебра</td><td>9:00</td></tr><tr><td>Пн</td><td>Физика</td><td>10:45</td></tr><tr><td>Вт</td><td>История</td><td>9:00</td></tr><tr><td>Вт</td><td>Химия</td><td>10:45</td></tr><tr><td>Ср</td><td>Литература</td><td>9:00</td></tr></table>',
+  print:'<table><tr><th>День</th><th>Предмет</th><th>Время</th></tr><tr><td>Пн</td><td>Алгебра</td><td>9:00</td></tr><tr><td>Пн</td><td>Физика</td><td>10:45</td></tr><tr><td>Вт</td><td>История</td><td>9:00</td></tr><tr><td>Вт</td><td>Химия</td><td>10:45</td></tr><tr><td>Ср</td><td>Литература</td><td>9:00</td></tr></table>',
+  sum:'Расписание на три дня: 5 уроков',tags:['расписание','учёба']}
+];
+var cur=0;
+function plural(n){return n+' '+(n==1?'тег':(n<5?'тега':'тегов'))}
+function setSample(i){
+ cur=i;var s=S[i];
+ $('#hand').innerHTML=s.hand;$('#print').innerHTML=s.print;$('#sum').textContent=s.sum;
+ $('#tags').innerHTML=s.tags.map(function(t){return '<span class="tag">#'+t+'</span>'}).join('');
+ $('#doneTxt').textContent='Готово · '+plural(s.tags.length);
+ $$('.tabs button').forEach(function(b){b.setAttribute('aria-selected',String(+b.dataset.s===i))});
+}
+function clearT(){tm.forEach(clearTimeout);tm=[]}
+function setIsl(st){isl.dataset.state=st}
+function runDemo(freeze){
+ clearT();
+ var onHome=!!demo&&demo.offsetParent!==null;
+ if(!onHome){ // посадочная: только остров
+  if(freeze||reduced){setIsl('done');return}
+  setIsl('work');tm.push(setTimeout(function(){setIsl('done')},2600));tm.push(setTimeout(function(){setIsl('idle')},5600));return;
+ }
+ demo.classList.remove('scan','done','mid');void demo.offsetWidth;
+ if(freeze){demo.classList.add('mid');setIsl('work');return}
+ if(reduced){demo.classList.add('done');setIsl('done');return}
+ setIsl('work');demo.classList.add('scan');
+ tm.push(setTimeout(function(){demo.classList.remove('scan');demo.classList.add('done');setIsl('done')},3200));
+ tm.push(setTimeout(function(){setIsl('idle')},6400));
+}
+$$('.tabs button').forEach(function(b){b.addEventListener('click',function(){setSample(+b.dataset.s);runDemo(false)})});
+document.addEventListener('click',function(e){
+ var r=e.target.closest('[data-run]');if(r){e.preventDefault();runDemo(false);return}
+ var st=e.target.closest('[data-stub]');if(st){e.preventDefault();return}
+ var g=e.target.closest('[data-go]');if(g){e.preventDefault();goHome(g.dataset.go)}
+});
+function goHome(id){
+ if(location.hash.replace('#','').indexOf('home')!==0&&location.hash!==''){location.hash='#home';setTimeout(function(){var el=document.getElementById(id);el&&el.scrollIntoView({behavior:'smooth'})},60)}
+ else{var el=document.getElementById(id);el&&el.scrollIntoView({behavior:'smooth'})}
+}
+
+/* посадочная: данные */
+function hp(i){return '<div class="paper"><div class="hand">'+S[i].hand+'</div></div>'}
+function pb(i){return '<div class="printbox">'+S[i].print+'</div>'}
+var T={
+ hand:{label:'Рукописный текст',title:'Почерк с фото — в печатный текст',lead:'Конспект, письмо или заметка от руки: сфотографируйте и получите текст, который можно править и копировать.',btn:'Загрузить фото рукописи',free:'5 обработок бесплатно · без регистрации',
+  l:hp(0),r:pb(0),lc:'Оригинал: тетрадный лист',rc:'Результат: набранный текст',uses:['Конспекты лекций','Письма и открытки','Личные заметки']},
+ table:{label:'Таблицы',title:'Таблица с фото — в строки и столбцы',lead:'Расписание, смета или ведомость на бумаге станут таблицей, которую можно скопировать. Доступно после входа.',btn:'Войти и загрузить таблицу',free:'Доступно после входа · 10 обработок бесплатно',
+  l:hp(2),r:pb(2),lc:'Оригинал: таблица от руки',rc:'Результат: чистая таблица',uses:['Расписания','Сметы и ведомости','Списки с ценами']},
+ batch:{label:'Несколько страниц',title:'Все страницы тетради — за одну загрузку',lead:'Выберите сразу несколько фото: каждая страница станет отдельной записью в архиве. Доступно после входа.',btn:'Войти и загрузить несколько фото',free:'После входа — ещё 10 бесплатных обработок',second:true,
+  l:'<div class="stack"><div class="paper"><div class="hand"><p>Стр. 1</p><p>Фотосинтез…</p></div></div><div class="paper"><div class="hand"><p>Стр. 2</p><p>Клетка…</p></div></div><div class="paper"><div class="hand"><p>Стр. 3</p><p>Экосистемы…</p></div></div></div>',
+  r:'<div class="recs"><div class="rec"><b>Фотосинтез</b><span>Запись 1 · учёба, биология</span></div><div class="rec"><b>Клетка и её части</b><span>Запись 2 · учёба, биология</span></div><div class="rec"><b>Экосистемы</b><span>Запись 3 · учёба, экология</span></div></div>',lc:'Оригинал: стопка из 3 листов',rc:'Результат: 3 записи в архиве',uses:['Тетрадь целиком','Стопка документов','Страницы рецептов']},
+ photo:{label:'Печатный текст',title:'Текст с фото — скопируйте и вставьте',lead:'Страница учебника, слайд или объявление: получите текст без перепечатывания.',btn:'Выбрать фото',free:'5 обработок бесплатно · без регистрации',
+  l:'<div class="sheet"><div class="book"><h5>§ 12. Круговорот воды</h5>Вода испаряется с поверхности морей, поднимается вверх, конденсируется в облака и возвращается на землю дождём и снегом. Часть воды стекает в реки и снова попадает в море.</div></div>',
+  r:'<div class="printbox"><h4>Круговорот воды</h4><p>Вода испаряется с поверхности морей, поднимается вверх, конденсируется в облака и возвращается на землю дождём и снегом. Часть воды стекает в реки и снова попадает в море.</p><p style="margin-top:12px"><span class="tag" style="opacity:1">Скопировать текст</span></p></div>',lc:'Оригинал: страница учебника',rc:'Результат: текст для копирования',uses:['Страницы учебника','Слайды с лекции','Объявления и вывески']}
+};
+var map={'landing':'hand','landing-table':'table','landing-batch':'batch','landing-photo':'photo'};
+function renderL(k){
+ var t=T[k];
+ $('#lLabel').textContent=t.label;$('#lTitle').textContent=t.title;$('#lLead').textContent=t.lead;
+ $('#lBtn').textContent=t.btn;$('#lBtn3').textContent=t.btn;$('#lFree').textContent=t.free;
+ $('#lBtn2').style.display=t.second?'inline-flex':'none';
+ $('#lEx').innerHTML='<div><div class="cap2">'+t.lc+'</div>'+t.l+'</div><div class="arrow" aria-hidden="true">→</div><div><div class="cap2">'+t.rc+'</div>'+t.r+'</div>';
+ $('#lUses').innerHTML=t.uses.map(function(u){return '<span class="use glass">'+u+'</span>'}).join('');
+ $$('#switch a').forEach(function(a){a.classList.toggle('on',a.dataset.k===k)});
+}
+
+/* маршрутизатор */
+function route(){
+ var h=location.hash.replace('#','')||'home';
+ var demoF=/-demo$/.test(h);var base=h.replace(/-demo$/,'');
+ var page='home';
+ if(base.indexOf('landing')===0)page='landing';else if(base==='pricing')page='pricing';
+ $$('main[data-page]').forEach(function(m){m.classList.toggle('on',m.dataset.page===page)});
+ $$('#mnav a').forEach(function(a){a.classList.toggle('on',a.getAttribute('href')==='#'+h)});
+ if(page==='landing')renderL(map[base]||'hand');
+ if(!(base==='features'||base==='about'))window.scrollTo(0,0);
+ clearT();setIsl('idle');
+ if(page==='home'){
+  demo.classList.remove('scan','done','mid');
+  setSample(0);
+  if(demoF)runDemo(true);
+  else if(h==='home'&&!reduced)tm.push(setTimeout(function(){runDemo(false)},900));
+  else if(reduced){demo.classList.add('done')}
+ }else if(demoF)runDemo(true);
+}
+window.addEventListener('hashchange',route);
+route();
+
+/* блик по указателю */
+document.addEventListener('pointermove',function(e){
+ var t=e.target.closest&&e.target.closest('.tile,.price');if(!t)return;
+ var r=t.getBoundingClientRect();t.style.setProperty('--mx',(e.clientX-r.left)+'px');t.style.setProperty('--my',(e.clientY-r.top)+'px');
+});
+/* cookie */
+function ck(){$('#cookie').classList.add('gone')}
+$('#ckNo').onclick=ck;$('#ckYes').onclick=ck;
+})();
+</script>
+</body>
+</html>

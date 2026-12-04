@@ -1,0 +1,470 @@
+<!-- Как это сделано (Word2you, вариант B «Бумага и чернила»):
+1) «Превращение почерка»: каждое слово = <span.w> с двумя слоями в одной ячейке grid (рукописный Caveat и печатный Golos Text). Класс .on по таймеру (JS, ~110 мс на слово) гасит рукописный слой (opacity+blur) и проявляет печатный; ширина ячейки = max из двух, текст не «прыгает». Над листом идёт луч сканера (.beam, анимация top) с тонкой радужной кромкой (linear-gradient) — единственный перелив. В настоящем сайте: слова приходят из ответа распознавания, слой «рукописного» — вырезки слов из фото или шрифт-имитация.
+2) «Фон подтягивается под фото»: три больших размытых пятна за примером берут цвета из зарегистрированных @property --c1/--c2/--c3 (syntax:'<color>'); у .stage стоит transition на эти свойства, смена data-pal плавно перекрашивает пятна. Палитры: синяя тетрадь, тёплый крафт, зелёная клетка. В настоящем сайте цвета берутся из загруженного фото: уменьшенная копия (например 32x32) рисуется на canvas, считается средний цвет трёх зон (верх, середина, низ) и пишется в --c1/--c2/--c3 через style.setProperty.
+3) Маркер в заголовке: background-size подчёркивающего градиента анимируется от 0 до 100% (keyframes ink), box-decoration-break: clone для переноса строки.
+4) Остров внизу: фиксированная пилюля цвета чернил, состояния data-state=idle|work|done, ширина меняется transition-ом (width), содержимое — три блока с показом по состоянию; «бегущая» рукописная линия — SVG path с анимацией stroke-dashoffset. Появляется по scroll (> 480 px) и на -demo. Нужен один компонент с состоянием из процесса обработки.
+5) Бумага: фактура — SVG feTurbulence в data-URI на фиксированном слое; листы — белые карточки с линовкой через repeating-linear-gradient, лёгкий поворот transform: rotate.
+6) Ценники: clip-path со срезанными верхними углами + filter: drop-shadow на обёртке; «Стандарт» обведён SVG-штрихом (path, stroke-dasharray, vector-effect: non-scaling-stroke).
+7) prefers-reduced-motion: все анимации выключены, пример сразу показан распознанным. Страницы — секции main[data-page], переключение по location.hash. -->
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word2you — мокап B «Бумага и чернила»</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Golos+Text:wght@400;500;600&family=Literata:opsz,wght@7..72,600;7..72,700&display=swap" rel="stylesheet">
+<style>
+@property --c1{syntax:'<color>';inherits:true;initial-value:#9db8ff}
+@property --c2{syntax:'<color>';inherits:true;initial-value:#c9d6ff}
+@property --c3{syntax:'<color>';inherits:true;initial-value:#7fa3f0}
+:root{--ink:#14213d;--paper:#faf7f0;--mark:#ffe27a;--indigo:#3b4cca;--muted:#47536f;--line:rgba(20,33,61,.16);
+ --serif:'Literata',Georgia,'Times New Roman',serif;--sans:'Golos Text',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;--hand:'Caveat','Segoe Script','Comic Sans MS',cursive;--r:14px}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.55 var(--sans);overflow-x:hidden;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.5;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .08 0 0 0 0 .13 0 0 0 0 .24 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
+a{color:inherit}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--indigo);outline-offset:3px;border-radius:6px}
+h1,h2,h3{font-family:var(--serif);font-weight:700;line-height:1.1;margin:0;letter-spacing:-.01em}
+p{margin:0}
+[hidden]{display:none!important}
+.mockbar{position:relative;z-index:50;height:36px;background:#e4e4e4;color:#333;font:12px/36px system-ui,Arial,sans-serif;display:flex;gap:14px;padding:0 12px;overflow:hidden}
+.mockbar b{font-weight:600;white-space:nowrap;flex:none}
+.mockbar nav{display:flex;gap:4px;margin-left:auto;overflow-x:auto;white-space:nowrap;scrollbar-width:none;min-width:0}
+.mockbar nav::-webkit-scrollbar{display:none}
+.mockbar a{text-decoration:none;color:#333;padding:0 8px;border-radius:4px;flex:none}
+.mockbar a.cur{background:#333;color:#fff}
+.wrap{position:relative;z-index:1;max-width:1180px;margin:0 auto;padding:0 24px}
+header.site{position:sticky;top:0;z-index:40;background:rgba(250,247,240,.94);border-bottom:1px dashed var(--line)}
+header.site .wrap{display:flex;align-items:center;gap:28px;min-height:68px;flex-wrap:wrap}
+.logo{display:flex;align-items:baseline;gap:8px;text-decoration:none}
+.logo b{font:700 24px/1 var(--serif)}
+.logo span{font:600 28px/1 var(--hand);color:var(--indigo);transform:rotate(-3deg);display:inline-block}
+header nav.main{display:flex;gap:6px;margin-left:12px}
+header nav.main a{padding:10px 12px;text-decoration:none;font-weight:500;border-radius:8px;min-height:44px;display:flex;align-items:center}
+header nav.main a:hover{background:rgba(20,33,61,.07)}
+.hdr-login{margin-left:auto}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border-radius:12px;border:2px solid var(--indigo);background:var(--indigo);color:#fff;font-weight:600;font-size:17px;text-decoration:none;box-shadow:0 3px 0 rgba(20,33,61,.9);transition:transform .15s,box-shadow .15s}
+.btn:hover{transform:translateY(-1px);box-shadow:0 5px 0 rgba(20,33,61,.9)}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(20,33,61,.9)}
+.btn.ghost{background:transparent;color:var(--indigo);box-shadow:none}
+.btn.ghost:hover{background:rgba(59,76,202,.08);transform:none}
+.btn.quiet{background:transparent;border-color:var(--line);color:var(--ink);box-shadow:none}
+.btn.sm{min-height:44px;padding:0 16px;font-size:15px;border-radius:10px}
+.btn.paper{background:var(--paper);color:var(--ink);border-color:var(--paper);box-shadow:none}
+main{display:none;position:relative;z-index:1;overflow-x:clip;padding-bottom:120px}
+main.on{display:block;animation:fade .5s ease}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}}
+.mark{background:linear-gradient(var(--mark),var(--mark)) no-repeat 0 88%/0 52%;box-decoration-break:clone;-webkit-box-decoration-break:clone;animation:ink 1.1s .5s cubic-bezier(.6,.1,.2,1) forwards;padding:0 .08em}
+@keyframes ink{to{background-size:100% 52%}}
+.eyebrow{display:inline-block;font:600 26px/1 var(--hand);color:var(--indigo);background:linear-gradient(transparent 55%,var(--mark) 55%);padding:0 6px;transform:rotate(-1.5deg);margin-bottom:14px}
+.lead{font-size:18px;color:var(--muted);max-width:34em}
+.tiny{font-size:14px;color:var(--muted)}
+.hero{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center;padding:56px 0 64px}
+.hero h1{font-size:clamp(36px,4.5vw,64px);margin-bottom:20px}
+.hero h1 .mark{white-space:nowrap}
+.upload{margin-top:28px;border:2px dashed rgba(20,33,61,.4);border-radius:18px;padding:22px;background:rgba(255,255,255,.6);max-width:560px}
+.upload .row{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.upload .free{font-weight:500;margin-top:14px}
+.upload .tiny{margin-top:4px}
+/* стенд примера */
+.stage{position:relative;--r1:0;transition:--c1 1.6s ease,--c2 1.6s ease,--c3 1.6s ease;padding:18px 0 8px}
+.stage[data-pal=blue]{--c1:#9db8ff;--c2:#c9d6ff;--c3:#7fa3f0}
+.stage[data-pal=kraft]{--c1:#f2c48a;--c2:#e8a96b;--c3:#fbe3b8}
+.stage[data-pal=green]{--c1:#a8dcb4;--c2:#cdeccd;--c3:#8fcfa0}
+.blobs{position:absolute;inset:-40px -30px;z-index:0;pointer-events:none}
+.blobs i{position:absolute;border-radius:50%;filter:blur(46px);opacity:.75}
+.blobs i:nth-child(1){width:62%;height:55%;left:-6%;top:0;background:var(--c1);animation:drift 24s ease-in-out infinite alternate}
+.blobs i:nth-child(2){width:55%;height:50%;right:-4%;top:26%;background:var(--c2);animation:drift 30s -8s ease-in-out infinite alternate-reverse}
+.blobs i:nth-child(3){width:50%;height:45%;left:22%;bottom:-2%;background:var(--c3);animation:drift 27s -14s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate(8%,6%) scale(1.12)}}
+.tabs{position:relative;z-index:2;display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tabs button{min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid var(--ink);background:rgba(255,255,255,.7);color:var(--ink);font-weight:500;font-size:15px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:#fff}
+.sheet{position:relative;z-index:1;background:#fff;border-radius:6px;padding:20px 22px 22px 56px;transform:rotate(-1.6deg);box-shadow:0 1px 2px rgba(20,33,61,.18),0 14px 30px -8px rgba(20,33,61,.28);overflow:hidden;min-height:210px;
+ background-image:repeating-linear-gradient(transparent 0 33px,rgba(59,76,202,.2) 33px 34px);background-position:0 20px;background-repeat:repeat-y}
+.sheet::before{content:"";position:absolute;left:40px;top:0;bottom:0;width:2px;background:rgba(214,70,90,.45)}
+.sheet.kraft{background-color:#f3dfc0;background-image:repeating-linear-gradient(transparent 0 33px,rgba(120,70,20,.22) 33px 34px)}
+.sheet.kraft::before{background:rgba(120,70,20,.3)}
+.sheet.green{background-color:#f4faf2;background-image:linear-gradient(rgba(40,130,70,.22) 1px,transparent 1px),linear-gradient(90deg,rgba(40,130,70,.22) 1px,transparent 1px);background-size:26px 26px;background-position:0 0;padding-left:26px}
+.sheet.green::before{display:none}
+.sheet.book{background-color:#fffdf7;background-image:none;padding-left:34px;transform:rotate(1.2deg)}
+.sheet.book::before{display:none}
+.sheet .cap{position:absolute;right:12px;top:6px;font:600 20px/1 var(--hand);color:var(--muted)}
+.ln{font-size:17px;line-height:34px;margin:0}
+.w{display:inline-grid;vertical-align:top;line-height:34px}
+.w>*{grid-area:1/1;font-style:normal;transition:opacity .55s,filter .55s,transform .55s}
+.w .h{font:500 29px/34px var(--hand);color:#1f2f8a}
+.w .p{font:500 17px/34px var(--sans);color:var(--ink);opacity:0;filter:blur(3px);transform:translateY(3px)}
+.w.on .h{opacity:0;filter:blur(3px);transform:translateY(-3px)}
+.w.on .p{opacity:1;filter:none;transform:none}
+.sheet.book .w .h{font:400 17px/34px var(--serif);color:#5b5b5b;filter:blur(.8px)}
+.sheet.book .w.on .h{filter:blur(3px)}
+.sheet table{border-collapse:collapse;width:100%;position:relative}
+.sheet th,.sheet td{border:1.5px solid rgba(40,110,60,.55);padding:2px 8px;text-align:left;font-weight:400}
+.sheet th .p{font-weight:600}
+.beam{position:absolute;left:0;right:0;top:-10px;height:34px;z-index:3;pointer-events:none;opacity:0;background:linear-gradient(transparent,rgba(255,255,255,.65));border-bottom:2px solid transparent;border-image:linear-gradient(90deg,#8aa4ff,#ff9ecb,#ffd166,#7be0b0,#8aa4ff) 1}
+.stage.scanning .beam{opacity:1;animation:scan 2.2s ease-in-out infinite}
+@keyframes scan{from{top:-10px}to{top:calc(100% - 24px)}}
+.result{position:relative;z-index:2;margin:-14px 0 0 7%;max-width:430px;background:#fff;border-radius:6px;padding:16px 20px;transform:rotate(1deg) translateY(14px);opacity:0;box-shadow:0 12px 26px -8px rgba(20,33,61,.3);transition:opacity .6s,transform .6s}
+.stage.done .result{opacity:1;transform:rotate(1deg)}
+.result .lab{font:600 20px/1 var(--hand);color:var(--indigo)}
+.result h3{font-size:22px;margin:4px 0 4px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.chip{display:inline-block;background:var(--mark);color:var(--ink);padding:3px 12px;border-radius:999px;font-size:15px;font-weight:500}
+.result .chip{opacity:0;transform:translateY(8px) rotate(-3deg);transition:opacity .4s,transform .4s}
+.stage.done .result .chip{opacity:1;transform:none}
+.stage.done .result .chip:nth-child(2){transition-delay:.15s}.stage.done .result .chip:nth-child(3){transition-delay:.3s}
+/* партия */
+.batch{position:relative;z-index:1;display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:center;min-height:240px}
+.pile{position:relative;height:230px}
+.pile .mini{position:absolute;left:8%;width:70%;height:150px;background:#fff;border-radius:5px;padding:12px 14px 0 30px;font:500 24px/28px var(--hand);color:#1f2f8a;box-shadow:0 8px 18px -6px rgba(20,33,61,.3);background-image:repeating-linear-gradient(transparent 0 27px,rgba(59,76,202,.2) 27px 28px);transition:transform .8s cubic-bezier(.5,0,.2,1)}
+.pile .mini:nth-child(1){top:60px;transform:rotate(-6deg)}.pile .mini:nth-child(2){top:34px;transform:rotate(2deg)}.pile .mini:nth-child(3){top:8px;transform:rotate(-2deg)}
+.stage.done .pile .mini:nth-child(1){transform:translate(-8px,34px) rotate(-9deg)}.stage.done .pile .mini:nth-child(3){transform:translate(14px,-4px) rotate(4deg)}
+.entries{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.entries li{background:#fff;border-radius:6px;padding:12px 14px;box-shadow:0 8px 18px -8px rgba(20,33,61,.3);font-size:15px;opacity:.35;transform:translateX(14px);transition:opacity .5s,transform .5s}
+.entries li b{display:block;font-family:var(--serif)}
+.stage.done .entries li{opacity:1;transform:none}.stage.done .entries li:nth-child(2){transition-delay:.25s}.stage.done .entries li:nth-child(3){transition-delay:.5s}
+.arrow{font:600 28px var(--hand);color:var(--indigo)}
+/* блоки */
+section.blk{padding:56px 0}
+section.blk h2{font-size:clamp(30px,3.6vw,46px);margin-bottom:28px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.card{display:flex;flex-direction:column;gap:8px;background:#fff;border-radius:6px;padding:20px;text-decoration:none;box-shadow:0 1px 2px rgba(20,33,61,.15),0 10px 22px -10px rgba(20,33,61,.28);transition:transform .25s}
+.card:nth-child(odd){transform:rotate(-.8deg)}.card:nth-child(even){transform:rotate(.7deg)}
+.card:hover{transform:rotate(0) translateY(-4px)}
+.card .no{font:600 28px/1 var(--hand);color:var(--indigo)}
+.card h3{font-size:21px}.card p{color:var(--muted);font-size:15px}
+.card .go{margin-top:auto;font-weight:600;color:var(--indigo)}
+.cost{background:rgba(255,255,255,.7);border-top:1px dashed var(--line);border-bottom:1px dashed var(--line)}
+.cost .wrap{display:flex;gap:24px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding-top:34px;padding-bottom:34px}
+.cost p{font:600 clamp(22px,2.4vw,30px)/1.25 var(--serif);max-width:30em}
+.cta{text-align:center}
+.cta h2{margin-bottom:12px}.cta .upload{margin:24px auto 0;text-align:center}.cta .upload .row{justify-content:center}
+footer{position:relative;z-index:1;border-top:1px dashed var(--line);padding:28px 0 140px;font-size:15px}
+footer .wrap{display:flex;gap:10px 28px;flex-wrap:wrap}
+footer a{padding:10px 0;display:inline-block;min-height:44px}
+/* посадочная */
+.tasks{display:flex;gap:8px;flex-wrap:wrap;padding-top:28px}
+.tasks button{min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);font-weight:500;font-size:15px}
+.tasks button[aria-current=true]{background:var(--ink);color:#fff}
+.landing-hero{padding-top:36px}
+.for h2{font-size:clamp(26px,3vw,36px);margin-bottom:18px}
+.for .chips{gap:12px}.for .chip{font-size:17px;padding:8px 18px;background:#fff;border:1.5px dashed var(--ink);transform:rotate(-1deg)}
+.for .chip:nth-child(2){transform:rotate(1deg);background:var(--mark)}
+.for .again{margin-top:30px;display:flex;gap:14px;flex-wrap:wrap}
+.swap{animation:fade .45s ease}
+/* пакеты */
+.pk-head{padding:56px 0 30px}.pk-head h1{font-size:clamp(36px,5vw,64px);margin-bottom:14px}
+.tags{display:grid;grid-template-columns:repeat(4,1fr);gap:26px;padding:28px 0}
+.tagw{position:relative;filter:drop-shadow(0 8px 10px rgba(20,33,61,.16))}
+.tagw:nth-child(1){transform:rotate(-1.2deg)}.tagw:nth-child(2){transform:rotate(.8deg)}.tagw:nth-child(3){transform:rotate(-.4deg) scale(1.04);z-index:2}.tagw:nth-child(4){transform:rotate(1.1deg)}
+.tag{background:#fff;clip-path:polygon(12% 0,88% 0,100% 7%,100% 100%,0 100%,0 7%);padding:50px 20px 22px;text-align:center;display:flex;flex-direction:column;gap:6px;height:100%;min-height:310px}
+.tagw:nth-child(3) .tag{background:#fffbe6}
+.tag .hole{position:absolute;top:14px;left:50%;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--paper);box-shadow:inset 0 1px 2px rgba(20,33,61,.4)}
+.tag h3{font-size:24px}.tag .n{color:var(--muted)}
+.tag .pr{font:700 40px/1.1 var(--serif);margin-top:8px}
+.tag .per{font:600 22px/1 var(--hand);color:var(--indigo);min-height:22px}
+.tag .btn{margin-top:auto}
+.good{position:absolute;z-index:4;top:-34px;right:-4px;font:600 24px/1 var(--hand);background:var(--mark);padding:4px 12px;border-radius:4px;transform:rotate(5deg);color:var(--ink)}
+.scrib{position:absolute;inset:-16px;width:calc(100% + 32px);height:calc(100% + 32px);z-index:3;pointer-events:none;overflow:visible}
+.scrib path{fill:none;stroke:var(--indigo);stroke-width:3;stroke-linecap:round;vector-effect:non-scaling-stroke;stroke-dasharray:1400;stroke-dashoffset:1400;animation:draw 1.8s .4s ease forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.pk-note{max-width:620px;margin:18px auto 0;text-align:center;padding:22px;background:#fff;border-radius:6px;box-shadow:0 8px 20px -10px rgba(20,33,61,.3);transform:rotate(-.5deg)}
+.pk-note p{font-weight:500;margin-bottom:16px}
+/* остров */
+.stage.frozen .beam{opacity:1;animation:none}
+.island{position:fixed;left:50%;bottom:20px;z-index:60;transform:translate(-50%,160%);width:400px;height:60px;background:var(--ink);color:#fff;border-radius:999px;box-shadow:0 14px 30px -8px rgba(20,33,61,.55);overflow:hidden;transition:width .55s cubic-bezier(.5,0,.15,1),transform .6s cubic-bezier(.3,1.2,.4,1)}
+.island.show{transform:translate(-50%,0)}
+.island[data-state=work]{width:300px}.island[data-state=done]{width:330px}
+.isl{position:absolute;inset:0;display:none;align-items:center;justify-content:center;gap:14px;padding:0 8px 0 22px;white-space:nowrap;font-size:15px;animation:fade .4s}
+.island[data-state=idle] .idle,.island[data-state=work] .work,.island[data-state=done] .done{display:flex}
+.isl.work{padding:0 22px}.isl.done{padding:0 8px}
+.isl .btn{box-shadow:none;border-color:var(--mark);background:var(--mark);color:var(--ink);margin-left:auto}
+.isl.done .btn{width:100%;margin:0}
+.wave{width:70px;height:24px;flex:none}
+.wave path{fill:none;stroke:var(--mark);stroke-width:3;stroke-linecap:round;stroke-dasharray:60 40;animation:run 1.4s linear infinite}
+@keyframes run{to{stroke-dashoffset:-100}}
+body.ck .island{bottom:104px}
+.cookie{position:fixed;left:16px;bottom:16px;z-index:55;width:300px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.4;box-shadow:0 8px 20px -8px rgba(20,33,61,.3)}
+.cookie div{display:flex;gap:8px;margin-top:8px}
+.cookie button{flex:1;min-height:44px;border-radius:8px;border:1.5px solid var(--ink);background:transparent;font-size:14px;font-weight:500}
+.cookie button.ok{background:var(--ink);color:#fff}
+.toast{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:70;background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .3s}
+.toast.on{opacity:1}
+@media(max-width:900px){
+ .hero{grid-template-columns:1fr;gap:28px;padding:32px 0 40px}
+ .cards,.tags{grid-template-columns:1fr 1fr}
+ header nav.main{order:3;width:100%;margin:0 0 6px;gap:0;overflow-x:auto}
+}
+@media(max-width:600px){
+ body{font-size:16px}
+ .wrap{padding:0 18px}
+ header.site .wrap{gap:0 10px;min-height:56px}
+ .logo b{font-size:21px}.logo span{font-size:24px}
+ .hero{padding-top:22px}
+ .hero h1{font-size:32px;margin-bottom:10px}
+ .lead{font-size:16px}
+ .hero{gap:16px;padding-bottom:24px}
+ .upload{margin-top:12px;padding:12px 14px}
+ .upload .free{font-size:14px;margin-top:8px}
+ .upload .tiny{display:none}
+ .stage{padding-top:8px}
+ .upload .btn{flex:1 1 100%}
+ .upload .btn.ghost{display:none}
+ .lead{font-size:14px;line-height:1.4}
+ .cards,.tags{grid-template-columns:1fr}
+ .tag{min-height:0}
+ .batch{grid-template-columns:1fr}
+ .sheet{padding:16px 14px 18px 46px}.sheet::before{left:32px}
+ .sheet.green{padding-left:14px}
+ .w .h{font-size:25px}.w .p{font-size:15px}
+ .island{width:calc(100vw - 24px)!important;bottom:12px}
+ body.ck .island{bottom:80px}
+ .cookie{left:8px;right:8px;width:auto;bottom:8px;display:flex;align-items:center;gap:8px;height:64px;padding:9px 10px;font-size:13px;line-height:1.25}
+ .cookie .ckl{display:none}.cookie .cks{display:inline!important;flex:1}
+ .cookie div{margin-top:0;flex:none}
+ .cookie button{flex:none;min-height:44px;padding:0 12px;font-size:14px}
+ header.site .wrap{flex-wrap:nowrap}
+ header nav.main{order:0;width:auto;margin:0 0 0 auto;overflow:visible}
+ header nav.main a.dsk{display:none}
+ .hdr-login{margin-left:0}
+ .mfoot{display:inline-block!important}
+ .result{margin-left:3%}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation:none!important;transition:none!important}
+ html{scroll-behavior:auto}
+ .mark{background-size:100% 52%}
+ .scrib path{stroke-dashoffset:0}
+}
+</style>
+</head>
+<body class="ck">
+<div class="mockbar"><b>Мокап · Бумага и чернила</b>
+<nav id="mocknav"><a href="#home">Главная</a><a href="#home-demo">Главная · демо</a><a href="#landing">Рукопись</a><a href="#landing-table">Таблица</a><a href="#landing-batch">Несколько фото</a><a href="#landing-photo">Фото в текст</a><a href="#pricing">Пакеты</a></nav></div>
+
+<header class="site"><div class="wrap">
+<a class="logo" href="#home" aria-label="Word2you — Записи"><b>Word2you</b><span>Записи</span></a>
+<nav class="main"><a class="dsk" href="#home" data-scroll="features">Возможности</a><a href="#pricing">Цены</a><a class="dsk" href="#home" data-scroll="about">О проекте</a></nav>
+<button class="btn ghost sm hdr-login" data-stub="Вход в мокапе не работает">Вход</button>
+</div></header>
+
+<!-- ГЛАВНАЯ -->
+<main data-page="home"><div class="wrap">
+<section class="hero">
+ <div>
+  <h1>От руки — <span class="mark">в текст</span>. За одну фотографию.</h1>
+  <p class="lead">Сфотографируйте конспект, рецепт или документ. Word2you распознает почерк, оформит запись и сохранит её в личном архиве.</p>
+  <div class="upload">
+   <div class="row"><button class="btn" data-act="pick">Выбрать фото</button><button class="btn ghost" data-act="pick">Посмотреть на примере</button></div>
+   <p class="free">5 обработок бесплатно · без регистрации</p>
+   <p class="tiny">JPEG, PNG, WEBP до 10 МБ</p>
+  </div>
+ </div>
+ <div class="stage" id="homeStage" data-main="1">
+  <div class="blobs"><i></i><i></i><i></i></div>
+  <div class="tabs" role="group" aria-label="Образец">
+   <button data-sample="konspekt" aria-pressed="true">Конспект</button><button data-sample="recept" aria-pressed="false">Рецепт</button><button data-sample="tablica" aria-pressed="false">Таблица</button>
+  </div>
+  <div class="ex"></div>
+ </div>
+</section>
+</div>
+<section class="blk" id="features"><div class="wrap">
+ <h2>Что умеет</h2>
+ <div class="cards">
+  <a class="card" href="#landing"><span class="no">№ 1</span><h3>Рукопись</h3><p>Почерк с фото — в печатный текст, который можно править.</p><span class="go">Подробнее →</span></a>
+  <a class="card" href="#landing-table"><span class="no">№ 2</span><h3>Таблица</h3><p>Расписание или смета на бумаге — в строки и столбцы.</p><span class="go">Подробнее →</span></a>
+  <a class="card" href="#landing-batch"><span class="no">№ 3</span><h3>Несколько фото</h3><p>Все страницы тетради за одну загрузку, каждая — отдельная запись.</p><span class="go">Подробнее →</span></a>
+  <a class="card" href="#landing-photo"><span class="no">№ 4</span><h3>Фото в текст</h3><p>Страница учебника или слайд — текст без перепечатывания.</p><span class="go">Подробнее →</span></a>
+ </div>
+</div></section>
+<section class="cost"><div class="wrap"><p>5 бесплатно без регистрации, ещё 10 после входа, дальше пакеты от 99 ₽.</p><a class="btn ghost" href="#pricing">Сколько стоит</a></div></section>
+<section class="blk cta"><div class="wrap">
+ <h2>Попробуйте на своей записи</h2>
+ <p class="lead" style="margin:0 auto">Один снимок — и текст готов, а фото остаётся рядом с ним в архиве.</p>
+ <div class="upload"><div class="row"><button class="btn" data-act="pick">Выбрать фото</button></div><p class="free">5 обработок бесплатно · без регистрации</p><p class="tiny">JPEG, PNG, WEBP до 10 МБ</p></div>
+</div></section>
+<footer id="about"><div class="wrap"><a class="mfoot" style="display:none;margin-right:14px" href="#home" data-scroll="features">Возможности</a><a href="#home" data-scroll="about">О проекте</a><a href="#pricing">Пакеты</a><a href="#" data-stub="Страница — в настоящем сайте">Пользовательское соглашение</a><a href="#" data-stub="Страница — в настоящем сайте">Политика персональных данных</a></div></footer>
+</main>
+
+<!-- ПОСАДОЧНАЯ -->
+<main data-page="landing"><div class="wrap">
+ <nav class="tasks" aria-label="Задачи">
+  <button data-task="landing">Рукопись</button><button data-task="landing-table">Таблица</button><button data-task="landing-batch">Несколько фото</button><button data-task="landing-photo">Фото в текст</button>
+ </nav>
+ <section class="hero landing-hero">
+  <div id="lpText">
+   <span class="eyebrow" id="lpLabel"></span>
+   <h1 id="lpH1" style="font-size:clamp(34px,4.6vw,62px)"></h1>
+   <p class="lead" id="lpLine"></p>
+   <div class="upload">
+    <div class="row"><button class="btn" data-act="pick" id="lpBtn"></button><button class="btn quiet" data-act="pick" id="lpBtn2" hidden>Сначала попробовать одно фото</button></div>
+    <p class="free" id="lpFree"></p>
+    <p class="tiny">JPEG, PNG, WEBP до 10 МБ</p>
+   </div>
+  </div>
+  <div class="stage" id="lpStage" data-main="1"><div class="blobs"><i></i><i></i><i></i></div><div class="ex"></div></div>
+ </section>
+ <section class="blk for" style="padding-top:8px"><h2>Для чего</h2>
+  <div class="chips" id="lpFor"></div>
+  <div class="again"><button class="btn" data-act="pick" id="lpBtnB"></button></div>
+ </section>
+</div>
+<footer><div class="wrap"><a class="mfoot" style="display:none;margin-right:14px" href="#home" data-scroll="features">Возможности</a><a href="#home" data-scroll="about">О проекте</a><a href="#pricing">Пакеты</a><a href="#" data-stub="Страница — в настоящем сайте">Пользовательское соглашение</a><a href="#" data-stub="Страница — в настоящем сайте">Политика персональных данных</a></div></footer>
+</main>
+
+<!-- ПАКЕТЫ -->
+<main data-page="pricing"><div class="wrap">
+ <div class="pk-head"><h1>Пакеты <span class="mark">обработок</span></h1>
+  <p class="lead">Сначала бесплатно: 5 без регистрации и ещё 10 после входа. Пакет нужен, когда они закончатся. Обработки не сгорают.</p></div>
+ <div class="tags">
+  <div class="tagw"><div class="tag"><span class="hole"></span><h3>Старт</h3><p class="n">20 обработок</p><p class="pr">99 ₽</p><p class="per"></p><button class="btn ghost" data-stub="Оплата в мокапе не работает">Войти и оплатить</button></div></div>
+  <div class="tagw"><div class="tag"><span class="hole"></span><h3>Мини</h3><p class="n">50 обработок</p><p class="pr">290 ₽</p><button class="btn ghost" data-stub="Оплата в мокапе не работает">Войти и оплатить</button></div></div>
+  <div class="tagw"><span class="good">Хороший выбор</span>
+   <svg class="scrib" viewBox="0 0 360 400" preserveAspectRatio="none" aria-hidden="true"><path d="M22 34 C70 8 300 2 334 24 C356 64 352 330 338 374 C300 396 64 398 26 380 C6 340 8 84 22 34 Z"/></svg>
+   <div class="tag"><span class="hole"></span><h3>Стандарт</h3><p class="n">150 обработок</p><p class="pr">590 ₽</p><button class="btn" data-stub="Оплата в мокапе не работает">Войти и оплатить</button></div></div>
+  <div class="tagw"><div class="tag"><span class="hole"></span><h3>Макси</h3><p class="n">500 обработок</p><p class="pr">1 490 ₽</p><button class="btn ghost" data-stub="Оплата в мокапе не работает">Войти и оплатить</button></div></div>
+ </div>
+ <div class="pk-note"><p>Что считается обработкой: одно фото — одна обработка</p><a class="btn quiet" href="#home">Сначала попробовать бесплатно</a></div>
+</div>
+<footer style="margin-top:50px"><div class="wrap"><a class="mfoot" style="display:none;margin-right:14px" href="#home" data-scroll="features">Возможности</a><a href="#home" data-scroll="about">О проекте</a><a href="#pricing">Пакеты</a><a href="#" data-stub="Страница — в настоящем сайте">Пользовательское соглашение</a><a href="#" data-stub="Страница — в настоящем сайте">Политика персональных данных</a></div></footer>
+</main>
+
+<div class="island" id="isl" data-state="idle" role="status">
+ <div class="isl idle"><span>5 обработок бесплатно</span><button class="btn sm" data-act="pick">Выбрать фото</button></div>
+ <div class="isl work"><span>Читаем почерк…</span><svg class="wave" viewBox="0 0 70 24" aria-hidden="true"><path d="M2 14 q6 -14 12 0 t12 0 t12 0 t12 0 t12 0"/></svg></div>
+ <div class="isl done"><button class="btn sm" data-act="open">Готово — открыть запись</button></div>
+</div>
+<div class="cookie" id="cookie"><span class="ckl">Мы используем cookie, чтобы сайт работал.</span><span class="cks" style="display:none">Cookie — только для работы сайта</span><div><button id="ckNo">Отклонить</button><button class="ok" id="ckYes">Принять</button></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function W(t){return t.split(' ').map(function(w){return '<span class="w"><i class="h">'+w+'</i><b class="p">'+w+'</b></span>'}).join(' ')}
+var S={
+ konspekt:{pal:'blue',paper:'',cap:'фото',rows:['Биология, 14 мая.','Фотосинтез — растения превращают свет в энергию.','1) Световая фаза — в мембранах хлоропластов.','2) Темновая фаза — синтез глюкозы.'],title:'Фотосинтез',sum:'Две фазы фотосинтеза и где они проходят',tags:['учёба','биология','конспект']},
+ recept:{pal:'kraft',paper:'kraft',cap:'фото',rows:['Сырники.','Творог 500 г, яйцо 1 шт, мука 3 ст. л., сахар 2 ст. л.','Жарить по 3 мин с каждой стороны.'],title:'Сырники',sum:'Сырники: 4 ингредиента, 6 минут',tags:['рецепты','завтрак']},
+ tablica:{pal:'green',paper:'green',cap:'фото',table:[['День','Предмет','Время'],['Пн','Алгебра','9:00'],['Пн','Физика','10:45'],['Вт','История','9:00'],['Вт','Химия','10:45'],['Ср','Литература','9:00']],title:'Расписание',sum:'Расписание на три дня: пять уроков',tags:['расписание','учёба']},
+ uchebnik:{pal:'blue',paper:'book',cap:'фото страницы',rows:['§ 12. Фотосинтез.','Растения превращают энергию света в химическую энергию органических веществ.','Процесс идёт в зелёных частях растения.'],title:'Фотосинтез',sum:'Что такое фотосинтез — коротко',tags:['учёба','биология']},
+ batch:{pal:'kraft',batch:1}
+};
+var island=document.getElementById('isl');
+function setIsland(s){island.dataset.state=s}
+function mount(root,key){
+ var s=S[key];root._t=(root._t||0)+1;root.dataset.key=key;root.dataset.pal=s.pal;
+ root.classList.remove('done','scanning');
+ var ex=root.querySelector('.ex'),h='';
+ if(s.batch){
+  h='<div class="batch"><div class="pile"><div class="mini">Стр. 1. Биология</div><div class="mini">Стр. 2. Биология</div><div class="mini">Стр. 3. Биология</div></div><div><p class="arrow" style="margin-bottom:8px">→ три записи в архиве</p><ul class="entries"><li><b>Запись 1</b>Страница 1 · текст и фото</li><li><b>Запись 2</b>Страница 2 · текст и фото</li><li><b>Запись 3</b>Страница 3 · текст и фото</li></ul></div></div>';
+  ex.innerHTML=h;return;
+ }
+ var body='';
+ if(s.table){body='<table>'+s.table.map(function(r,i){return '<tr>'+r.map(function(c){return '<'+(i?'td':'th')+'>'+W(c)+'</'+(i?'td':'th')+'>'}).join('')+'</tr>'}).join('')+'</table>'}
+ else body=s.rows.map(function(r){return '<p class="ln">'+W(r)+'</p>'}).join('');
+ ex.innerHTML='<figure class="sheet '+s.paper+'" style="margin-bottom:0"><span class="cap">'+s.cap+'</span><div class="beam"></div>'+body+'</figure>'+
+  '<div class="result"><span class="lab">Готовая запись</span><h3>'+s.title+'</h3><p>'+s.sum+'</p><div class="chips">'+s.tags.map(function(t){return '<span class="chip">'+t+'</span>'}).join('')+'</div></div>';
+}
+function later(root,t,fn,ms){setTimeout(function(){if(root._t===t)fn()},ms)}
+function finish(root){
+ root.classList.remove('scanning');root.classList.add('done');
+ root.querySelectorAll('.w').forEach(function(w){w.classList.add('on')});
+ if(root.dataset.main)setIsland('done');
+}
+function play(root,instant){
+ var key=root.dataset.key;mount(root,key);var t=root._t;
+ if(instant||reduce){finish(root);return}
+ root.classList.add('scanning');if(root.dataset.main)setIsland('work');
+ var ws=[].slice.call(root.querySelectorAll('.w'));
+ ws.forEach(function(w,i){later(root,t,function(){w.classList.add('on')},800+i*110)});
+ later(root,t,function(){finish(root)},(ws.length?800+ws.length*110+600:2400));
+}
+var T={
+ landing:{label:'Рукописный текст',h1:'Почерк с фото — в печатный текст',line:'Конспект, письмо или заметка от руки: сфотографируйте и получите текст, который можно править и копировать.',btn:'Загрузить фото рукописи',free:'5 обработок бесплатно · без регистрации',sample:'konspekt',use:['Конспекты и лекции','Письма и открытки','Личные заметки']},
+ 'landing-table':{label:'Таблицы',h1:'Таблица с фото — в строки и столбцы',line:'Расписание, смета или ведомость на бумаге станут таблицей, которую можно скопировать. Доступно после входа.',btn:'Войти и загрузить таблицу',free:'Доступно после входа · 10 обработок бесплатно',sample:'tablica',use:['Расписания','Сметы и ведомости','Списки с ценами']},
+ 'landing-batch':{label:'Несколько страниц',h1:'Все страницы тетради — за одну загрузку',line:'Выберите сразу несколько фото: каждая страница станет отдельной записью в архиве. Доступно после входа.',btn:'Войти и загрузить несколько фото',free:'Доступно после входа · 10 обработок бесплатно',sample:'batch',use:['Тетрадь целиком','Страницы документа','Рецепты из книги'],second:1},
+ 'landing-photo':{label:'Печатный текст',h1:'Текст с фото — скопируйте и вставьте',line:'Страница учебника, слайд или объявление: получите текст без перепечатывания.',btn:'Выбрать фото',free:'5 обработок бесплатно · без регистрации',sample:'uchebnik',use:['Страницы учебников','Слайды','Объявления']}
+};
+var pages={};document.querySelectorAll('main').forEach(function(m){pages[m.dataset.page]=m});
+var cur='',curBase='';
+function setLanding(base,demo){
+ var d=T[base];
+ document.getElementById('lpLabel').textContent=d.label;
+ document.getElementById('lpH1').textContent=d.h1;
+ document.getElementById('lpLine').textContent=d.line;
+ document.getElementById('lpBtn').textContent=d.btn;
+ document.getElementById('lpBtnB').textContent=d.btn;
+ document.getElementById('lpFree').textContent=d.free;
+ document.getElementById('lpBtn2').hidden=!d.second;
+ document.getElementById('lpFor').innerHTML=d.use.map(function(u){return '<span class="chip">'+u+'</span>'}).join('');
+ document.querySelectorAll('.tasks button').forEach(function(b){b.setAttribute('aria-current',b.dataset.task===base)});
+ var st=document.getElementById('lpStage');mount(st,d.sample);
+ [document.getElementById('lpText'),st].forEach(function(e){e.classList.remove('swap');void e.offsetWidth;e.classList.add('swap')});
+ if(demo)finish(st);
+}
+function freezeHome(root){
+ root.classList.remove('done');root.classList.add('frozen');
+ setIsland('work');
+ function lay(){
+  var sh=root.querySelector('.sheet'),ws=[].slice.call(root.querySelectorAll('.w')),tops=[];
+  ws.forEach(function(w){if(tops.indexOf(w.offsetTop)<0)tops.push(w.offsetTop)});
+  tops.sort(function(a,b){return a-b});
+  var n=Math.min(3,tops.length-1),lim=tops[n]!==undefined?tops[n]:1e9;
+  ws.forEach(function(w){w.classList.toggle('on',w.offsetTop<lim)});
+  var b=root.querySelector('.beam');
+  if(b&&sh&&tops.length){var lh=ws[0].offsetHeight;b.style.top=(ws.filter(function(w){return w.offsetTop<lim}).pop().offsetTop+lh-17)+'px'}
+ }
+ lay();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(lay);
+}
+function route(){
+ var h=(location.hash||'#home').slice(1),demo=/-demo$/.test(h),base=demo?h.slice(0,-5):h;
+ var page=base==='pricing'?'pricing':(T[base]?'landing':'home');
+ if(page==='home')base='home';
+ Object.keys(pages).forEach(function(k){pages[k].classList.toggle('on',k===page)});
+ document.querySelectorAll('#mocknav a').forEach(function(a){a.classList.toggle('cur',a.getAttribute('href')==='#'+h)});
+ window.scrollTo(0,0);
+ setIsland(demo?'done':'idle');
+ if(page==='landing')setLanding(base,demo);
+ if(page==='home'){
+  var st=document.getElementById('homeStage');
+  document.querySelectorAll('.tabs button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.sample==='konspekt')});
+  mount(st,'konspekt');
+  if(demo)freezeHome(st);else if(!reduce){var t=st._t;later(st,t,function(){play(st)},1800)}else finish(st);
+ }
+ island.classList.toggle('show',demo);
+ onScroll(demo);
+}
+function onScroll(force){island.classList.toggle('show',!!force||window.scrollY>480||/-demo$/.test(location.hash))}
+window.addEventListener('scroll',function(){onScroll()},{passive:true});
+window.addEventListener('hashchange',route);
+function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('on');setTimeout(function(){t.classList.remove('on')},1800)}
+document.addEventListener('click',function(e){
+ var el=e.target.closest('[data-act],[data-sample],[data-task],[data-stub],[data-scroll]');if(!el)return;
+ var page=document.querySelector('main.on'),st=page&&page.querySelector('.stage');
+ if(el.dataset.act==='pick'){
+  if(st){var r=st.getBoundingClientRect();if(r.top<0||r.bottom>innerHeight)st.scrollIntoView({behavior:reduce?'auto':'smooth',block:'center'});play(st)}
+ }else if(el.dataset.act==='open'){
+  if(st){var rs=st.querySelector('.result')||st;rs.scrollIntoView({behavior:'smooth',block:'center'})}
+ }else if(el.dataset.sample){
+  st=document.getElementById('homeStage');
+  document.querySelectorAll('.tabs button').forEach(function(b){b.setAttribute('aria-pressed',b===el)});
+  mount(st,el.dataset.sample);play(st);
+ }else if(el.dataset.task){location.hash=el.dataset.task}
+ else if(el.dataset.stub){e.preventDefault();toast(el.dataset.stub)}
+ else if(el.dataset.scroll){
+  e.preventDefault();var id=el.dataset.scroll;
+  var go=function(){var n=document.querySelector('main.on #'+id)||document.getElementById(id);if(n)n.scrollIntoView({behavior:'smooth'})};
+  if(!pages.home.classList.contains('on')){location.hash='home';setTimeout(go,150)}else go();
+ }
+});
+document.getElementById('ckNo').onclick=document.getElementById('ckYes').onclick=function(){document.getElementById('cookie').remove();document.body.classList.remove('ck')};
+route();
+})();
+</script>
+</body>
+</html>
