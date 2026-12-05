@@ -3,7 +3,13 @@ import { createRoot, hydrateRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import AppShell from "./AppShell";
 import { PublicLimitsProvider } from "./contexts/PublicLimitsContext";
-// Keep these styles available in prerendered HTML and in Inspectlet recordings.
+// Keep page styles available in prerendered HTML and in Inspectlet recordings.
+import "./components/DocumentUploadProgress.css";
+import "./components/ArchiveBulkActions.css";
+import "./components/BatchUploadHint.css";
+import "./components/CabinetHome.css";
+import "./components/DocumentPageNavigation.css";
+import "./components/MultipageDocument.css";
 import "./pages/FeatureLanding.css";
 import "./components/InspectletConsentLink.css";
 import "./components/PromoRelatedLinks.css";

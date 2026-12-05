@@ -47,6 +47,8 @@ try {
   assert.ok(homepageScripts.some((name) => /^\/assets\/index-/.test(name)));
   const publicPageScript = /\/(?:AboutPage|ConsentPage|FeatureLanding|HandwritingToTextLanding|PackagesPage|PhotoToTextLanding|PrivacyPage|RequisitesPage|TermsPage)-/;
   assert.ok(!homepageScripts.some((name) => publicPageScript.test(name)), homepageScripts.join(", "));
+  const accountScript = /\/(?:AccountPage|CabinetExperience)-/;
+  assert.ok(!homepageScripts.some((name) => accountScript.test(name)), homepageScripts.join(", "));
 
   for (const [pathname, seo] of Object.entries(PUBLIC_PAGE_SEO)) {
     await page.goto(`${origin}${pathname}?utm_source=local&yclid=123`);

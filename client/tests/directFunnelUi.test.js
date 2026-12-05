@@ -5,7 +5,7 @@ import test from "node:test";
 const componentUrl = new URL("../src/components/GuestDocumentSaveCta.jsx", import.meta.url);
 const documentPageUrl = new URL("../src/components/DocumentPage.jsx", import.meta.url);
 const packageOfferUrl = new URL("../src/components/ProcessingPackageOffer.jsx", import.meta.url);
-const appUrl = new URL("../src/pages/App.jsx", import.meta.url);
+const cabinetUrl = new URL("../src/pages/CabinetExperience.jsx", import.meta.url);
 
 test("uses the approved guest result CTA copy without prohibited promises", async () => {
   const source = await readFile(componentUrl, "utf8");
@@ -20,15 +20,15 @@ test("uses the approved guest result CTA copy without prohibited promises", asyn
 });
 
 test("shows the post-auth step without opening the file chooser automatically", async () => {
-  const [documentPage, app] = await Promise.all([
+  const [documentPage, cabinet] = await Promise.all([
     readFile(documentPageUrl, "utf8"),
-    readFile(appUrl, "utf8")
+    readFile(cabinetUrl, "utf8")
   ]);
 
   assert.match(documentPage, /Обработать несколько фото/);
   assert.match(documentPage, /post_auth_process_another_view/);
   assert.match(documentPage, /post_auth_process_another_click/);
-  assert.match(app, /const handlePostAuthProcessAnother[\s\S]*?closeDocument\(\);[\s\S]*?\}, \[closeDocument\]\);/);
+  assert.match(cabinet, /const handlePostAuthProcessAnother[\s\S]*?closeDocument\(\);[\s\S]*?\}, \[closeDocument\]\);/);
 });
 
 test("deduplicates package views and tracks a reached limit only at zero", async () => {

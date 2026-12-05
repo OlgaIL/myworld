@@ -6,7 +6,6 @@ import InspectletRouteBoundary from "./components/InspectletRouteBoundary";
 import PresenceTracker from "./components/PresenceTracker";
 import CookieNotice from "./components/CookieNotice";
 import App from "./pages/App";
-import AccountPage from "./pages/AccountPage";
 import { AuthProvider } from "./contexts/AuthContext";
 import PageSeo from "./components/PageSeo";
 import PromoNavigationScroll from "./components/PromoNavigationScroll";
@@ -15,6 +14,7 @@ import useDialogViewport from "./hooks/useDialogViewport";
 
 const AdminPage = lazy(() => import("./pages/AdminPage"));
 const OcrReviewPage = lazy(() => import("./pages/OcrReviewPage"));
+const AccountPage = lazy(() => import("./pages/AccountPage"));
 const AboutPage = lazy(() => import("./pages/AboutPage"));
 const ConsentPage = lazy(() => import("./pages/ConsentPage"));
 const PackagesPage = lazy(() => import("./pages/PackagesPage"));
@@ -64,7 +64,9 @@ export default function AppShell() {
           path="/account"
           element={
             <AuthProvider>
-              <AccountPage />
+              <Suspense fallback={<div className="page page--centered" role="status">Загрузка…</div>}>
+                <AccountPage />
+              </Suspense>
             </AuthProvider>
           }
         />

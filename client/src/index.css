@@ -2490,10 +2490,11 @@ button {
 .packages-hero,
 .packages-benefits,
 .packages-grid,
-.packages-note {
+.packages-note,
+.packages-final {
   max-width: 1040px;
   margin: 0 auto;
-  padding: 0 32px;
+  padding-inline: 32px;
 }
 
 .packages-hero {
@@ -2673,7 +2674,6 @@ button {
 }
 
 .packages-final {
-  max-width: 1040px;
   margin-top: 18px;
 }
 
@@ -5250,10 +5250,6 @@ button {
     grid-template-columns: 1fr;
   }
 
-  .packages-final {
-    width: calc(100% - 32px);
-  }
-
   .landing-header,
   .landing-hero,
   .landing-proof,
@@ -5459,7 +5455,8 @@ button {
   .packages-hero,
   .packages-benefits,
   .packages-grid,
-  .packages-note {
+  .packages-note,
+  .packages-final {
     width: calc(100% - 32px);
     padding-right: 0;
     padding-left: 0;
