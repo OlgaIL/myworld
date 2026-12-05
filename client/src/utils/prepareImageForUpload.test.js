@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { HEIF_CONVERSION_UNAVAILABLE } from "../constants/photoUpload.js";
 import { prepareImageForUpload } from "./prepareImageForUpload.js";
 
 function createFile({ size, type = "image/jpeg", name = "source.jpg" }) {
@@ -26,6 +27,59 @@ test("keeps a small image unchanged", async () => {
   assert.equal(result, file);
   assert.equal(events.at(-1).event, "image_prepare_skipped_small");
   assert.equal(events.at(-1).details.originalUsed, true);
+});
+
+test("converts a small iPhone HEIC even when the JPEG is larger", async () => {
+  const file = new File([new Uint8Array(80)], "IMG_1234.HEIC", { type: "image/heic" });
+  const jpeg = new Blob([new Uint8Array(100)], { type: "image/jpeg" });
+  const result = await prepareImageForUpload(file, {
+    createImageBitmapFn: async (source) => {
+      assert.equal(source, file);
+      return { width: 800, height: 600, close() {} };
+    },
+    createCanvas: () => createCanvas(jpeg)
+  });
+
+  assert.equal(result.name, "IMG_1234.jpg");
+  assert.equal(result.size, jpeg.size);
+  assert.equal(result.type, "image/jpeg");
+});
+
+test("decodes a HEIF without a MIME type through the image element fallback", async () => {
+  const file = new File([new Uint8Array(80)], "IMG_1234.HEIF");
+  const jpeg = new Blob([new Uint8Array(100)], { type: "image/jpeg" });
+  const result = await prepareImageForUpload(file, {
+    createImageBitmapFn: null,
+    loadImageElementFn: async (source) => {
+      assert.equal(source.type, "image/heif");
+      assert.equal(source.size, file.size);
+      return { drawable: {}, width: 800, height: 600, close() {} };
+    },
+    createCanvas: () => createCanvas(jpeg)
+  });
+
+  assert.equal(result.type, "image/jpeg");
+});
+
+test("does not forward a HEIC when the browser cannot decode it", async () => {
+  const file = new File([new Uint8Array(80)], "IMG_1234.HEIC", { type: "image/heic" });
+  const decode = async () => { throw new Error("Cannot decode HEIC"); };
+  const events = [];
+  await assert.rejects(prepareImageForUpload(file, {
+    createImageBitmapFn: decode,
+    loadImageElementFn: decode,
+    onDiagnostic: (event, details) => events.push({ event, details })
+  }), { code: HEIF_CONVERSION_UNAVAILABLE });
+
+  assert.equal(events.at(-1).event, "image_prepare_heif_failed");
+  assert.equal(events.at(-1).details.originalUsed, false);
+});
+
+test("accepts a JPEG the iPhone picker supplied with the original HEIC name", async () => {
+  const file = new File([new Uint8Array(80)], "IMG_1234.HEIC", { type: "image/jpeg" });
+  const result = await prepareImageForUpload(file);
+
+  assert.equal(result, file);
 });
 
 test("resizes a large image when the prepared file is smaller", async () => {

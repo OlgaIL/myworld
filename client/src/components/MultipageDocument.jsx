@@ -11,6 +11,7 @@ import * as api from "../services/documentsApi";
 import { combineDocumentCopy } from "../utils/documentCopy";
 import { getDocumentDisplayTitle } from "../utils/documentTitle";
 import { getPhotoStatusMeta, NO_PROCESSING_CREDITS_MESSAGE, NO_PROCESSING_CREDITS_STATUS } from "../constants/documentStatuses";
+import { PHOTO_FILE_ACCEPT } from "../constants/photoUpload";
 import { documentUploadView } from "../utils/documentUploadProgress";
 import { processingBalance, processSavedPhotosInOrder } from "../utils/processingBudget";
 import { DocumentUploadProgress, PendingDocumentPage } from "./DocumentUploadProgress";
@@ -218,7 +219,7 @@ export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPh
   return <div data-multipage-preview className={rows.length>1?"multipage-document--navigable":undefined} ref={pageRoot}>
     {content}
     {singleLayout&&blockedHint&&<p id="document-upload-blocked" className="document-page multipage-document__message">{blockedHint}</p>}
-    {fab}<input ref={input} className="upload-input" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event=>upload.handleUpload(event,inputContext.current)}/>
+    {fab}<input ref={input} className="upload-input" type="file" accept={PHOTO_FILE_ACCEPT} multiple onChange={event=>upload.handleUpload(event,inputContext.current)}/>
     {(message||error||loadError||uploadFooterMessage)&&<p className={`multipage-document__message ${error||loadError?"document-improvement__error":""}`} role="status">{error||loadError||uploadFooterMessage||message}</p>}
     {dialog&&<DocumentActionDialog title={dialog.kind==="copy"?"Скопировать текст?":dialog.kind==="append"?"Добавить страницы":dialog.kind==="replace"?"Заменить фото страницы?":dialog.kind==="extract"?`Убрать страницу ${dialog.number} из документа?`:dialog.kind==="order"?"Изменить порядок страниц":dialog.kind==="archive"?"Добавить из архива":"Разделить на отдельные документы?"} onClose={()=>setDialog(null)} busy={busy} scrollBody={dialog.kind==="archive"} footer={<>
       <button className="confirm-modal__button confirm-modal__button--secondary" disabled={busy} onClick={()=>setDialog(null)}>{dialog.kind==="copy"?"Вернуться к страницам":"Отмена"}</button>

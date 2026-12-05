@@ -1,3 +1,5 @@
+import { PHOTO_FORMATS_LABEL } from "../constants/photoUpload";
+
 function PlusIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -11,8 +13,8 @@ function UploadZone({
   title,
   description,
   footnote,
+  formatsLabel = PHOTO_FORMATS_LABEL,
   actionLabel,
-  formatsLabel = "JPEG, PNG, WEBP до 10 МБ",
   statusMessage,
   uploading = false,
   disabled = false,

@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import DocumentPage from "./DocumentPage";
+import DocumentPageLoading from "./DocumentPageLoading";
 import GuestHome from "./GuestHome";
+import { PHOTO_FILE_ACCEPT } from "../constants/photoUpload";
 import { useCopyFeedback } from "../hooks/useCopyFeedback";
 import { useGuestDocumentPageData } from "../hooks/useGuestDocumentPageData";
 import { useGuestUpload } from "../hooks/useGuestUpload";
 import { hasTableIntent } from "../utils/tableFlow";
 import { batchUploadPath, hasBatchTrial } from "../utils/batchFlow";
+
+const DocumentPage = lazy(() => import("./DocumentPage"));
 
 function GuestExperience({
   documents,
@@ -130,25 +133,27 @@ function GuestExperience({
   return (
     <>
       {activeDocument ? (
-        <DocumentPage
-          photo={photo}
-          info={info}
-          copiedMap={copiedMap}
-          onBack={closeDocument}
-          onOpenImage={onOpenImage}
-          onCopy={copyText}
-          authProviders={authProviders}
-          onProviderLogin={requestDocumentLogin}
-          initialTextTab={tableIntent ? "tables" : "text"}
-          improvementRequest={activeDocument.improvementRequest || null}
-          onRequestImprovement={() => onRequestImprovement(activeDocument)}
-          onRetryProcessing={handleProcessingRetry}
-          retryProcessing={retryingDocument}
-          retryProcessingError={retryProcessingError}
-          onToggleCorrection={handleCorrectionToggle}
-          updatingCorrectionId={updatingCorrectionId}
-          correctionError={correctionError}
-        />
+        <Suspense fallback={<DocumentPageLoading onBack={closeDocument} />}>
+          <DocumentPage
+            photo={photo}
+            info={info}
+            copiedMap={copiedMap}
+            onBack={closeDocument}
+            onOpenImage={onOpenImage}
+            onCopy={copyText}
+            authProviders={authProviders}
+            onProviderLogin={requestDocumentLogin}
+            initialTextTab={tableIntent ? "tables" : "text"}
+            improvementRequest={activeDocument.improvementRequest || null}
+            onRequestImprovement={() => onRequestImprovement(activeDocument)}
+            onRetryProcessing={handleProcessingRetry}
+            retryProcessing={retryingDocument}
+            retryProcessingError={retryProcessingError}
+            onToggleCorrection={handleCorrectionToggle}
+            updatingCorrectionId={updatingCorrectionId}
+            correctionError={correctionError}
+          />
+        </Suspense>
       ) : (
         <GuestHome
           documents={documents}
@@ -180,7 +185,7 @@ function GuestExperience({
         ref={fileInputRef}
         className="upload-input"
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept={PHOTO_FILE_ACCEPT}
         onChange={handleUpload}
         disabled={uploading || !uploadAllowed}
       />

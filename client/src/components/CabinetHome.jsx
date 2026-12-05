@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { CABINET_FILE_ACCEPT } from "../constants/photoUpload";
 import CabinetArchiveNavigation from "./CabinetArchiveNavigation";
 import CabinetEmptyState from "./CabinetEmptyState";
 import Gallery from "./Gallery";
@@ -74,13 +75,16 @@ function CabinetHome({
   onSelectTag
 }) {
   const uploadAreaRef = useRef(null);
+  const preparationStatus = uploading && !pendingPhotos.length && uploadMessage
+    ? <p className="cabinet-upload-status" role="status">{uploadMessage}</p>
+    : null;
   useEffect(() => {
     if (batchUploadIntent) uploadAreaRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
   }, [batchUploadIntent, photosCount]);
   return (
     <>
       {photosCount > 0 && (
-        <section className="upload-panel upload-panel--cabinet" aria-label="Загрузка фотографий">
+        <section className="upload-panel upload-panel--cabinet" aria-label="Загрузка фотографий и PDF">
           <div className="cabinet-upload-controls" ref={uploadAreaRef}>
             <button
               className="guest-upload-button"
@@ -88,8 +92,9 @@ function CabinetHome({
               onClick={onRequestUpload}
               disabled={uploading}
             >
-              Загрузить фото
+              Загрузить фото или PDF
             </button>
+            {preparationStatus}
             <BatchUploadHint user={user} />
           </div>
           {!uploading && <ProcessingPackageOffer user={user} reloadUser={reloadUser} />}
@@ -167,11 +172,12 @@ function CabinetHome({
         <>
           <CabinetEmptyState
             uploadAreaRef={uploadAreaRef}
-            uploading={uploading}
-            uploadAllowed
+            uploading={uploading && !preparationStatus}
+            uploadAllowed={!preparationStatus}
             onUpload={onRequestUpload}
           />
           <div className="cabinet-empty-state__meta">
+            {preparationStatus}
             <p className="guest-hero__counter upload-panel__counter">
               Документов в архиве: {recordsUsed}
             </p>
@@ -196,7 +202,7 @@ function CabinetHome({
         ref={fileInputRef}
         className="upload-input"
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept={CABINET_FILE_ACCEPT}
         multiple
         onChange={handleUpload}
         onCancel={onCancelUpload}

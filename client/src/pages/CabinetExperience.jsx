@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import ArchiveMergeDialog from "../components/ArchiveMergeDialog";
 import ArchiveMergeWarningDialog from "../components/ArchiveMergeWarningDialog";
 import CabinetHome from "../components/CabinetHome";
-import DocumentPage from "../components/DocumentPage";
+import DocumentPageLoading from "../components/DocumentPageLoading";
 import DocumentUploadDialog from "../components/DocumentUploadDialog";
 import ImprovementRequestModal from "../components/ImprovementRequestModal";
-import MultipageDocument from "../components/MultipageDocument";
 import { useCabinetFilters } from "../hooks/useCabinetFilters";
 import { useCopyFeedback } from "../hooks/useCopyFeedback";
 import { useDocuments, archiveDocumentPhotos } from "../hooks/useDocuments";
@@ -18,6 +17,9 @@ import { processPhoto, setPhotoCorrectionApplied } from "../services/api";
 import { clearPendingGuestResult, getPendingGuestResult } from "../utils/guestResultHandoff";
 import { clearPendingImprovementDocument, getPendingImprovementDocument } from "../utils/improvementRequestHandoff";
 import { getPendingTableRestore, hasTableIntent } from "../utils/tableFlow";
+
+const DocumentPage = lazy(() => import("../components/DocumentPage"));
+const MultipageDocument = lazy(() => import("../components/MultipageDocument"));
 
 export default function CabinetExperience({
   user,
@@ -274,39 +276,51 @@ export default function CabinetExperience({
     <>
       {(documentsError||documentUpload.error)&&<p className="document-improvement__error" role="alert">{documentsError||documentUpload.error}</p>}
       {documentName ? (
-        <MultipageDocument key={documentName} name={documentName} user={user} onBack={closeDocument} onOpenImage={onOpenImage}
-          reloadPhotos={reloadPhotos} reloadUser={reloadUser} upload={documentUpload} initialTextTab={tableIntent?"tables":"text"}
-          autoRestoreTables={pendingTableRestore===documentName} fallback={<DocumentPage
-          photo={activeDocumentPhoto}
-          info={activeDocumentInfo}
-          copiedMap={documentCopiedMap}
-          onBack={closeDocument}
-          onOpenImage={onOpenImage}
-          onCopy={handleDocumentCopy}
-          onSelectCategory={selectCategory}
-          onSelectTag={selectTag}
-          improvementRequest={improvementRequest}
-          improvementRequestLoading={improvementRequestLoading}
-          improvementRequestError={improvementRequestError}
-          onRequestImprovement={() => setImprovementModalOpen(true)}
-          onRetryProcessing={handleCabinetProcessingRetry}
-          retryProcessing={retryingDocument}
-          retryProcessingError={retryProcessingError}
-          onToggleCorrection={handleCabinetCorrectionToggle}
-          updatingCorrectionId={updatingCorrectionId}
-          correctionError={correctionError}
-          isAuthenticated
-          packageRemaining={Number(user.packageRemaining || 0)}
-          giftRemaining={Number(user.giftRemaining || 0)}
-          tableTrialAvailable={Boolean(user.tableTrialAvailable)}
-          onTableReady={() => Promise.all([reloadPhotos(), reloadUser()])}
-          initialTextTab={tableIntent ? "tables" : "text"}
-          autoRestoreTables={pendingTableRestore === documentName}
-          showPostAuthNextStep={showPostAuthNextStep}
-          postAuthUserId={user.id}
-          postAuthProcessingOrdinal={Number(user.recordsProcessedTotal || user.recordsUsed || 0) + 1}
-          onProcessAnother={handlePostAuthProcessAnother}
-        />} />
+        <Suspense fallback={<DocumentPageLoading onBack={closeDocument} />}>
+          <MultipageDocument
+            key={documentName}
+            name={documentName}
+            user={user}
+            onBack={closeDocument}
+            onOpenImage={onOpenImage}
+            reloadPhotos={reloadPhotos}
+            reloadUser={reloadUser}
+            upload={documentUpload}
+            initialTextTab={tableIntent ? "tables" : "text"}
+            autoRestoreTables={pendingTableRestore === documentName}
+            fallback={<DocumentPage
+              photo={activeDocumentPhoto}
+              info={activeDocumentInfo}
+              copiedMap={documentCopiedMap}
+              onBack={closeDocument}
+              onOpenImage={onOpenImage}
+              onCopy={handleDocumentCopy}
+              onSelectCategory={selectCategory}
+              onSelectTag={selectTag}
+              improvementRequest={improvementRequest}
+              improvementRequestLoading={improvementRequestLoading}
+              improvementRequestError={improvementRequestError}
+              onRequestImprovement={() => setImprovementModalOpen(true)}
+              onRetryProcessing={handleCabinetProcessingRetry}
+              retryProcessing={retryingDocument}
+              retryProcessingError={retryProcessingError}
+              onToggleCorrection={handleCabinetCorrectionToggle}
+              updatingCorrectionId={updatingCorrectionId}
+              correctionError={correctionError}
+              isAuthenticated
+              packageRemaining={Number(user.packageRemaining || 0)}
+              giftRemaining={Number(user.giftRemaining || 0)}
+              tableTrialAvailable={Boolean(user.tableTrialAvailable)}
+              onTableReady={() => Promise.all([reloadPhotos(), reloadUser()])}
+              initialTextTab={tableIntent ? "tables" : "text"}
+              autoRestoreTables={pendingTableRestore === documentName}
+              showPostAuthNextStep={showPostAuthNextStep}
+              postAuthUserId={user.id}
+              postAuthProcessingOrdinal={Number(user.recordsProcessedTotal || user.recordsUsed || 0) + 1}
+              onProcessAnother={handlePostAuthProcessAnother}
+            />}
+          />
+        </Suspense>
       ) : (
         documents===null?<p className="document-page__empty">{documentsError||"Загружаем архив…"}</p>:
         <CabinetHome

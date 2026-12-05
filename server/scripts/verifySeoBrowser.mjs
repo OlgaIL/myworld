@@ -49,6 +49,8 @@ try {
   assert.ok(!homepageScripts.some((name) => publicPageScript.test(name)), homepageScripts.join(", "));
   const accountScript = /\/(?:AccountPage|CabinetExperience)-/;
   assert.ok(!homepageScripts.some((name) => accountScript.test(name)), homepageScripts.join(", "));
+  const documentScript = /\/(?:DocumentPage|DocumentResult|MultipageDocument)-/;
+  assert.ok(!homepageScripts.some((name) => documentScript.test(name)), homepageScripts.join(", "));
 
   for (const [pathname, seo] of Object.entries(PUBLIC_PAGE_SEO)) {
     await page.goto(`${origin}${pathname}?utm_source=local&yclid=123`);

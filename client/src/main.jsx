@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import AppShell from "./AppShell";
 import { PublicLimitsProvider } from "./contexts/PublicLimitsContext";
 // Keep page styles available in prerendered HTML and in Inspectlet recordings.
+import "./components/DocumentTextVariants.css";
 import "./components/DocumentUploadProgress.css";
 import "./components/ArchiveBulkActions.css";
 import "./components/BatchUploadHint.css";

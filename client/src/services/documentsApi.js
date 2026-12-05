@@ -1,5 +1,6 @@
 import axios from "axios";
 import { API_URL } from "./api";
+import { HEIF_CONVERSION_UNAVAILABLE } from "../constants/photoUpload";
 import { DOCUMENT_PAGE_LIMIT } from "../../../shared/documentLimits.mjs";
 
 const read = path => axios.get(`${API_URL}/api/${path}`).then(r=>r.data);
@@ -21,6 +22,7 @@ export function storeUploadItem(batchId,itemId,file) {
   return write(`document-uploads/${batchId}/items/${itemId}`,body,"put");
 }
 export function documentErrorMessage(error) {
+  if (error.code === HEIF_CONVERSION_UNAVAILABLE) return error.message;
   const code=error.response?.data?.error;
   return ({DOCUMENT_VERSION_CONFLICT:"Документ изменился в другой вкладке. Обновите его и повторите действие.",
     DOCUMENT_BUSY:"Дождитесь завершения обработки или проверки заявки.",ACCOUNT_BUSY:"В другой вкладке идёт операция. Дождитесь её завершения и повторите.",

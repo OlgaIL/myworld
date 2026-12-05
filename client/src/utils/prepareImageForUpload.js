@@ -1,3 +1,5 @@
+import { HEIF_CONVERSION_UNAVAILABLE } from "../constants/photoUpload.js";
+
 const DEFAULT_MAX_SIDE = 2000;
 const DEFAULT_JPEG_QUALITY = 0.82;
 const DEFAULT_SKIP_BELOW_BYTES = 1200000;
@@ -23,6 +25,15 @@ const IMAGE_SKIP_BELOW_BYTES = readNumberEnv(
 
 function canCompressImage(file) {
   return file && file.type?.startsWith("image/") && file.type !== "image/gif";
+}
+
+function getHeifType(file) {
+  const type = file?.type?.toLowerCase();
+  if (type === "image/heic" || type === "image/heif") return type;
+  if (type === "image/jpeg" || type === "image/png" || type === "image/webp") return "";
+
+  const extension = file?.name?.match(/\.(heic|heif)$/i)?.[1];
+  return extension ? `image/${extension.toLowerCase()}` : "";
 }
 
 function getTargetSize(width, height) {
@@ -115,6 +126,7 @@ export async function prepareImageForUpload(file, options = {}) {
   const startedAt = Date.now();
   const originalSizeBytes = Number(file?.size) || 0;
   const mimeType = String(file?.type || "");
+  const heifType = getHeifType(file);
 
   function log(event, details = {}) {
     onDiagnostic?.(event, {
@@ -128,7 +140,7 @@ export async function prepareImageForUpload(file, options = {}) {
 
   log("image_prepare_started", { originalUsed: false });
 
-  if (!canCompressImage(file) || file.size <= IMAGE_SKIP_BELOW_BYTES) {
+  if (!heifType && (!canCompressImage(file) || file.size <= IMAGE_SKIP_BELOW_BYTES)) {
     log("image_prepare_skipped_small", {
       resultSizeBytes: originalSizeBytes,
       originalUsed: true
@@ -138,14 +150,33 @@ export async function prepareImageForUpload(file, options = {}) {
 
   let imageSource = null;
   let preparationMethod = "image_bitmap";
-  let primaryDecodeError = null;
+  const source = heifType && heifType !== mimeType ? file.slice(0, file.size, heifType) : file;
+
+  function handlePreparationFailure(details) {
+    log(heifType ? "image_prepare_heif_failed" : "image_prepare_failed_original_used", {
+      resultSizeBytes: heifType ? 0 : originalSizeBytes,
+      originalUsed: !heifType,
+      preparationMethod,
+      ...details
+    });
+
+    if (heifType) {
+      const error = new Error(
+        "Не удалось открыть фото HEIC/HEIF. Попробуйте Safari 17 или новее на iPhone либо выберите JPEG."
+      );
+      error.code = HEIF_CONVERSION_UNAVAILABLE;
+      throw error;
+    }
+
+    return file;
+  }
 
   try {
     if (typeof createImageBitmapFn !== "function") {
       throw new Error("createImageBitmap is unavailable");
     }
 
-    const bitmap = await createImageBitmapFn(file);
+    const bitmap = await createImageBitmapFn(source);
     imageSource = {
       drawable: bitmap,
       width: bitmap.width,
@@ -153,21 +184,17 @@ export async function prepareImageForUpload(file, options = {}) {
       close: () => bitmap.close?.()
     };
   } catch (error) {
-    primaryDecodeError = error;
+    const primaryDecodeError = safeErrorDetails(error);
     preparationMethod = "image_element_fallback";
 
     try {
-      imageSource = await loadImageElementFn(file);
+      imageSource = await loadImageElementFn(source);
     } catch (fallbackError) {
-      log("image_prepare_failed_original_used", {
-        resultSizeBytes: originalSizeBytes,
-        originalUsed: true,
-        preparationMethod,
-        primaryErrorName: safeErrorDetails(primaryDecodeError).errorName,
-        primaryErrorMessage: safeErrorDetails(primaryDecodeError).errorMessage,
+      return handlePreparationFailure({
+        primaryErrorName: primaryDecodeError.errorName,
+        primaryErrorMessage: primaryDecodeError.errorMessage,
         ...safeErrorDetails(fallbackError)
       });
-      return file;
     }
   }
 
@@ -207,16 +234,12 @@ export async function prepareImageForUpload(file, options = {}) {
 
     if (!context) {
       closeImage();
-      log("image_prepare_failed_original_used", {
+      return handlePreparationFailure({
         sourceWidth,
         sourceHeight,
-        resultSizeBytes: originalSizeBytes,
-        originalUsed: true,
-        preparationMethod,
         errorName: "CanvasContextUnavailable",
         errorMessage: "Canvas 2D context is unavailable"
       });
-      return file;
     }
 
     context.drawImage(imageSource.drawable, 0, 0, width, height);
@@ -224,22 +247,19 @@ export async function prepareImageForUpload(file, options = {}) {
 
     const blob = await canvasToBlob(canvas, "image/jpeg", IMAGE_JPEG_QUALITY);
 
-    if (!blob) {
-      log("image_prepare_failed_original_used", {
+    if (!blob || (heifType && blob.type !== "image/jpeg")) {
+      return handlePreparationFailure({
         sourceWidth,
         sourceHeight,
         resultWidth: width,
         resultHeight: height,
         resultSizeBytes: 0,
-        originalUsed: true,
-        preparationMethod,
         errorName: "CanvasBlobUnavailable",
-        errorMessage: "Canvas produced no blob"
+        errorMessage: blob ? "Canvas produced no JPEG" : "Canvas produced no blob"
       });
-      return file;
     }
 
-    if (blob.size >= file.size) {
+    if (!heifType && blob.size >= file.size) {
       log("image_prepare_skipped_not_smaller", {
         sourceWidth,
         sourceHeight,
@@ -253,7 +273,7 @@ export async function prepareImageForUpload(file, options = {}) {
     }
 
     const preparedFile = createPreparedFile(blob, file);
-    log("image_prepare_resized", {
+    log(heifType ? "image_prepare_heif_converted" : "image_prepare_resized", {
       sourceWidth,
       sourceHeight,
       resultWidth: width,
@@ -265,12 +285,8 @@ export async function prepareImageForUpload(file, options = {}) {
     return preparedFile;
   } catch (error) {
     closeImage();
-    log("image_prepare_failed_original_used", {
-      resultSizeBytes: originalSizeBytes,
-      originalUsed: true,
-      preparationMethod,
-      ...safeErrorDetails(error)
-    });
-    return file;
+    if (error?.code === HEIF_CONVERSION_UNAVAILABLE) throw error;
+
+    return handlePreparationFailure(safeErrorDetails(error));
   }
 }

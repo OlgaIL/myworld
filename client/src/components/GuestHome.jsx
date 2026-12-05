@@ -13,7 +13,7 @@ function GuestLimitNotice({ authProviders, onProviderLogin, freeProcessingLimit 
       <p className="guest-limit-notice__benefit">{freeProcessingLimit == null
         ? "После входа доступны бесплатные обработки"
         : `После входа — ещё ${processingCountText(freeProcessingLimit)} бесплатно`}
-        <br />и пакетная загрузка фотографий.
+        ,<br />пакетная загрузка фото и загрузка PDF.
       </p>
       <p className="guest-limit-notice__invitation">Войдите в аккаунт, чтобы продолжить.</p>
       <AuthProviderButtons providers={authProviders} onProviderLogin={onProviderLogin} />
@@ -94,7 +94,7 @@ function GuestHome({
         {uploadAllowed && (
           <p className="guest-hero__signup-bonus">{limits.freeProcessingLimit == null
             ? "После входа доступны бесплатные обработки"
-            : `После входа — ещё ${processingCountText(limits.freeProcessingLimit)} бесплатно`} и пакетная загрузка фотографий</p>
+            : `После входа — ещё ${processingCountText(limits.freeProcessingLimit)} бесплатно`}, пакетная загрузка фото и загрузка PDF.</p>
         )}
         {uploadAllowed && <LegalConsentText />}
 

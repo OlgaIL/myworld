@@ -6,6 +6,11 @@
   width: 100%;
 }
 
+.cabinet-upload-status {
+  margin: 0;
+  color: #475467;
+}
+
 .cabinet-archive > .archive-selection-toolbar {
   margin: 12px 20px 0;
 }

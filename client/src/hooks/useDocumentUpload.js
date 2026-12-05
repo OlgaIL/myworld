@@ -20,20 +20,74 @@ export function useDocumentUpload({user,reloadPhotos,reloadUser,batchContext,onD
   const [activeUpload,setActiveUpload]=useState(null);
   const [session,setSession]=useState(null);
   const inFlight=useRef(false),urls=useRef(new Set());
-  useEffect(()=>()=>{for(const url of urls.current)URL.revokeObjectURL(url);urls.current.clear();},[]);
+  const pdfPreparation=useRef(null);
+  useEffect(() => {
+    const objectUrls = urls.current;
+    return () => {
+      pdfPreparation.current?.abort();
+      for (const url of objectUrls) URL.revokeObjectURL(url);
+      objectUrls.clear();
+    };
+  }, []);
   const balance = processingBalance(user);
   function clearSelection(){if(inFlight.current)return;setSelection(null);setSession(null);setError("");for(const url of urls.current)URL.revokeObjectURL(url);urls.current.clear();}
+  function makeUploadItems(files) {
+    return files.map((file, index) => {
+      const url = URL.createObjectURL(file);
+      urls.current.add(url);
+      return { file, url, name: `pending-${crypto.randomUUID()}`, ordinal: index + 1 };
+    });
+  }
+
   function handleUpload(event,context={}){
     const files=Array.from(event.target.files||[]);event.target.value="";
     if(!files.length||inFlight.current||!user)return;
+    if (!context.mode && files.some((file) => file.type === "application/pdf" || /\.pdf$/i.test(file.name))) {
+      if (files.length === 1) return handlePdfUpload(files[0]);
+      clearSelection();
+      setError("Выберите один PDF отдельно от других файлов.");
+      return;
+    }
     clearSelection();
-    const items=files.map((file,index)=>{const url=URL.createObjectURL(file);urls.current.add(url);return {file,url,name:`pending-${crypto.randomUUID()}`,ordinal:index+1};});
+    const items=makeUploadItems(files);
     const mode = context.mode || (items.length === 1 ? "separate" : "group");
     const nextSelection={items,mode,context};
     if(files.length===1 && balance>0 && user.processingAllowed!==false)void startUpload(nextSelection);
     else setSelection(nextSelection);
     if(files.length>1)trackGoal("account_batch_selected",{source:batchContext?.source||"cabinet_upload",placement:batchContext?.placement||"cabinet",file_count:files.length});
   }
+  async function handlePdfUpload(file) {
+    if (!file || inFlight.current || !user) return;
+    clearSelection();
+    inFlight.current = true;
+    const controller = new AbortController();
+    pdfPreparation.current = controller;
+    setUploading(true);
+    setUploadMessage("Открываем PDF…");
+
+    try {
+      const { preparePdfPages } = await import("../utils/preparePdfPages").catch((error) => {
+        throw new Error("Не удалось запустить загрузку PDF. Обновите страницу и попробуйте снова.", { cause: error });
+      });
+      const pages = await preparePdfPages(file, {
+        signal: controller.signal,
+        onProgress: (page, total) => setUploadMessage(`Подготавливаем страницу PDF ${page} из ${total}…`)
+      });
+      if (!controller.signal.aborted) {
+        setSelection({ items: makeUploadItems(pages), mode: "group", context: {}, pdf: true });
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) setError(error.message);
+    } finally {
+      pdfPreparation.current = null;
+      inFlight.current = false;
+      if (!controller.signal.aborted) {
+        setUploading(false);
+        setUploadMessage("");
+      }
+    }
+  }
+
   function chooseMode(mode){setSelection(s=>({...s,mode}));}
   function removeItem(name) {
     if (inFlight.current || !selection) return;
@@ -43,7 +97,7 @@ export function useDocumentUpload({user,reloadPhotos,reloadUser,batchContext,onD
     URL.revokeObjectURL(selected.url);
     urls.current.delete(selected.url);
     setSelection(items.length ? { ...selection, items,
-      mode: !selection.context.mode && items.length === 1 ? "separate" : selection.mode } : null);
+      mode: !selection.pdf && !selection.context.mode && items.length === 1 ? "separate" : selection.mode } : null);
   }
   const {exceedsPageLimit,exceedsBatchLimit}=selectionLimits(selection);
   const processCount = user?.processingAllowed === false ? 0 : Math.min(selection?.items.length || 0, balance);
