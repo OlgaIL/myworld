@@ -1,6 +1,7 @@
 import { AI_CATEGORIES, AI_SECTIONS, AI_TEXT_QUALITY_VALUES } from "../aiPrompt.js";
 import { mixedListEvidence } from "./mixedListEvidence.js";
 import { TABLE_ANCHORS_PROMPT } from "./tableAnchorsPrompt.js";
+import { EQUATION_PLACEHOLDER } from "../../utils/equationReview.js";
 
 export function buildTimewebTextSystemPrompt() {
   return `Ты обрабатываешь сырой OCR-текст из изображения для сервиса Word2you Записи.
@@ -161,20 +162,38 @@ ${text}`.trim();
 
 export function buildTimewebWorksheetMessages(text, { imageUrl, groups }) {
   const ranges = groups.map(group => `${group.start}–${group.rows.at(-1).number}`).join(", ");
+  const total = groups.reduce((count, group) => count + group.rows.length, 0);
   return [
     { role: "system", content: `Перепиши печатные арифметические примеры с фото в Word2you. При расхождении сверяйся с фото. OCR — черновик.
 
-Для каждого заданного диапазона верни один блок list, ordered:true, start — исходный номер первого примера.
-В items ровно по одной строке на номер, по возрастанию. Пиши всё выражение с первого числа или скобки, со всеми знаками действий и завершающим «=». Номера примеров внутри строк не нужны. Не вычисляй ответы.
+Для каждого заданного номера верни отдельную пару "номер": "выражение". Номер бери с фото и используй только как ключ.
+Пиши всё выражение с первого числа или скобки, со всеми знаками действий и завершающим «=». Не вычисляй ответы.
 Если не можешь прочитать символ, отметь его знаком «?». Не угадывай.
 Подписи, номера страницы, инструкции и заголовки листа в блоки не включай, их сохранит сервер.
 
-Верни только JSON по схеме:
-{"title":"короткое название листа","summary":"одно короткое предложение","category":"из списка","section":"из списка","topic":"арифметика","tags":["арифметика"],"formattedContent":{"blocks":[{"type":"list","ordered":true,"start":1,"items":["12 : 4 + 5 ="]}]},"hasTable":false,"hasFormulas":true,"hasRecognitionErrors":false,"textQuality":"full_text","corrections":[],"notes":""}
-Допустимые category: ${JSON.stringify(AI_CATEGORIES)}. Допустимые section: ${JSON.stringify(AI_SECTIONS)}.
-Если пример неразборчив полностью, установи hasRecognitionErrors:true и textQuality:"low_confidence".` },
+Верни только JSON, без служебных полей. Пример структуры:
+{"examples":{"901":"12 : 4 + 5 =","902":"23 - 5 ="}}
+Включи каждый исходный номер из заданных диапазонов без пропусков. Порядок пар в JSON произвольный.` },
     { role: "user", content: [
-      { type: "text", text: `Диапазоны номеров по координатам: ${ranges}.\n\nOCR-текст для сверки с фото:\n${text}` },
+      { type: "text", text: `Диапазоны номеров по координатам: ${ranges}. Нужно вернуть ${total} пар в examples.\n\nOCR-текст для сверки с фото:\n${text}` },
+      { type: "image_url", image_url: { url: imageUrl, detail: "high" } }
+    ] }
+  ];
+}
+
+export function buildTimewebEquationMessages({ imageUrl, markedText }) {
+  const system = buildTimewebTextSystemPrompt().replace(
+    "Ты не видишь исходное изображение. У тебя только результат распознавания.",
+    "У тебя OCR всего документа и фото ровно одного уравнения."
+  );
+  return [
+    { role: "system", content: `${system}
+
+Сохрани маркер ${EQUATION_PLACEHOLDER} ровно один раз возле заголовка задания, в основном тексте formattedContent.blocks.
+Маркер оставь дословно. Дополнительно верни поле "equation" — дословно переписанное уравнение с фото. Сохрани переменную, числа, знаки и скобки. Не решай его. Если не читается, верни пустую строку.
+Для остального текста используй только OCR. Уравнение с фото возвращай отдельно в "equation", без маркера и без копирования в другие части.` },
+    { role: "user", content: [
+      { type: "text", text: buildTimewebTextPrompt(markedText) },
       { type: "image_url", image_url: { url: imageUrl, detail: "high" } }
     ] }
   ];

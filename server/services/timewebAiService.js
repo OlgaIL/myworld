@@ -3,13 +3,16 @@ import { timewebConfigurationError } from "../config/timeweb.js";
 import { AI_CATEGORIES, AI_SECTIONS, AI_TEXT_QUALITY_VALUES } from "./aiPrompt.js";
 import { parseAIResponse, errorResult, formattedContentToText } from "./aiService.js";
 import { reconcileNumberedWorksheet } from "../utils/numberedWorksheet.js";
+import { applyEquationReview } from "../utils/equationReview.js";
 
 const SAFE_TRANSPORT_CODES = new Set([
   "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT",
   "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN",
   "ENETUNREACH", "EHOSTUNREACH", "CERT_HAS_EXPIRED", "UNABLE_TO_VERIFY_LEAF_SIGNATURE"
 ]);
-import { buildTimewebTextPrompt, buildTimewebTextSystemPrompt, buildTimewebWorksheetMessages } from "./prompts/timewebPrompt.js";
+import {
+  buildTimewebTextPrompt, buildTimewebTextSystemPrompt, buildTimewebWorksheetMessages, buildTimewebEquationMessages
+} from "./prompts/timewebPrompt.js";
 
 class TimewebValidationError extends Error {
   constructor(reason, field) {
@@ -53,11 +56,39 @@ function normalizeListShape(block, field, normalizations) {
 
 // Validate document structure before the shared parser; classification may fall
 // back to "other", but malformed or ambiguous document content must still fail.
-export function validateTimewebJson(raw, normalizations = []) {
+export function validateTimewebJson(raw, normalizations = [], worksheet = null) {
   let value;
   try { value = JSON.parse(raw); }
   catch { invalid("JSON_SYNTAX", "$"); }
   if (!value || Array.isArray(value) || typeof value !== "object") invalid("INVALID_TYPE", "$");
+  if (worksheet) {
+    const examples = value.examples;
+    const numbers = worksheet.groups.flatMap(group => group.rows.map(row => row.number));
+    if (!examples || typeof examples !== "object" || Array.isArray(examples)
+      || Object.keys(examples).length !== numbers.length
+      || numbers.some(number => typeof examples[number] !== "string" || !examples[number].trim())) {
+      invalid("EXERCISE_NUMBERS_MISMATCH", "examples");
+    }
+    const first = worksheet.groups[0].start;
+    const last = worksheet.groups.at(-1).rows.at(-1).number;
+    value = {
+      formattedContent: { blocks: worksheet.groups.map(group => ({
+        type: "list", ordered: true, start: group.start, items: group.rows.map(row => examples[row.number])
+      })) },
+      title: `Арифметические примеры №${first}–${last}`,
+      summary: "Примеры на вычисления.",
+      category: "обучение",
+      section: "учеба",
+      topic: "арифметика",
+      tags: ["арифметика"],
+      hasTable: false,
+      hasFormulas: true,
+      hasRecognitionErrors: false,
+      textQuality: "full_text",
+      corrections: [],
+      notes: ""
+    };
+  }
   for (const field of ["title", "summary", "topic", "textQuality", "notes"]) {
     if (typeof value[field] !== "string") invalid(value[field] === undefined ? "MISSING_FIELD" : "INVALID_TYPE", field);
   }
@@ -138,7 +169,7 @@ function safeUsage(usage = {}) {
 }
 
 export async function processTimeweb(text, {
-  timeweb = {}, worksheet = null, logger = console, onRawResponse = null, fetchImplementation = globalThis.fetch
+  timeweb = {}, worksheet = null, equation = null, logger = console, onRawResponse = null, fetchImplementation = globalThis.fetch
 } = {}) {
   const startedAt = Date.now();
   const fail = (code, details = {}, diagnostics = {}) => {
@@ -169,9 +200,10 @@ export async function processTimeweb(text, {
         }
       } });
     const response = await client.chat.completions.create({
-      model: timeweb.model, temperature: worksheet ? 0 : 0.3, max_tokens: timeweb.maxTokens,
+      model: timeweb.model, temperature: worksheet || equation ? 0 : 0.3, max_tokens: timeweb.maxTokens,
       response_format: { type: "json_object" },
       messages: worksheet ? buildTimewebWorksheetMessages(text, worksheet)
+        : equation ? buildTimewebEquationMessages(equation)
         : [{ role: "system", content: buildTimewebTextSystemPrompt() },
           { role: "user", content: buildTimewebTextPrompt(text) }]
     }, { signal: controller.signal });
@@ -183,17 +215,20 @@ export async function processTimeweb(text, {
     if (choice?.finish_reason !== "stop") return fail("TIMEWEB_RESPONSE_INCOMPLETE", { usage });
     const normalizations = [];
     let validated;
-    try { validated = validateTimewebJson(raw, normalizations); } catch (error) {
+    try { validated = validateTimewebJson(raw, normalizations, worksheet); } catch (error) {
       const diagnostics = error instanceof TimewebValidationError
         ? { validationReason: error.reason, field: error.field }
         : { validationReason: "VALIDATION_FAILED" };
-      return fail("TIMEWEB_INVALID_JSON", { usage }, diagnostics);
+      return fail(worksheet ? "WORKSHEET_STRUCTURE_UNVERIFIED" : "TIMEWEB_INVALID_JSON", { usage }, diagnostics);
     }
     // Only consume the validated blocks, never an unvalidated formattedText or
     // cleanText alias that could override them in the shared parser.
     const document = { ...validated };
     delete document.formattedText;
     delete document.cleanText;
+    if (equation && !applyEquationReview(document, equation.original)) {
+      return fail("EQUATION_UNVERIFIED", { usage });
+    }
     const result = parseAIResponse(JSON.stringify(document), { sourceText: text, requireTableAnchors: true });
     if (result.error) return fail("TIMEWEB_INVALID_JSON", { usage }, { validationReason: "NORMALIZATION_FAILED" });
     if (worksheet) {
@@ -205,11 +240,11 @@ export async function processTimeweb(text, {
       result.cleanText = formattedContentToText(checked.content);
       result.hasTable = false;
       result.hasFormulas = true;
-      result.hasRecognitionErrors = checked.digitDisagreement || result.textQuality === "low_confidence";
+      result.hasRecognitionErrors = checked.digitDisagreement;
       result.corrections = [];
       result.notes = checked.digitDisagreement
         ? "В отдельных примерах цифры по OCR и фото расходятся. Сверьте их с оригиналом."
-        : result.textQuality === "low_confidence" ? result.notes : "";
+        : "";
     } else if (hasChangedMixedListMarkers(text, result.formattedContent)) {
       result.hasRecognitionErrors = true;
       result.notes = [result.notes, "Проверьте список по фото: при обработке могли измениться маркеры или границы пунктов."].filter(Boolean).join(" ");

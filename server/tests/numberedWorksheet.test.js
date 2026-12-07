@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AI_CATEGORIES, AI_SECTIONS, AI_TEXT_QUALITY_VALUES } from "../services/aiPrompt.js";
 import { processTimeweb } from "../services/timewebAiService.js";
 import { detectNumberedWorksheet, reconcileNumberedWorksheet } from "../utils/numberedWorksheet.js";
 
@@ -56,15 +55,42 @@ test("does not route ordinary multi-column text or incomplete numbering to visio
   assert.equal(detectNumberedWorksheet(incomplete), null);
 });
 
+test("keeps a right-aligned two-digit marker and a marker joined to an expression", () => {
+  const source = layout();
+  for (const word of source.textAnnotations) {
+    const marker = /^(\d+)\.$/u.exec(word.description);
+    if (!marker) continue;
+    const number = Number(marker[1]) + 58;
+    word.description = `${number}.`;
+    if (number === 99) {
+      word.boundingPoly.vertices[0].x += 10;
+      word.boundingPoly.vertices[3].x += 10;
+    }
+    if (number === 108) word.description += "830-9";
+  }
+  const result = detectNumberedWorksheet(source);
+  assert.deepEqual(result.groups.map(group => [group.start, group.rows.length]), [[99, 6], [105, 6]]);
+  assert.match(result.groups[1].rows[3].ocr, /^830-9 /u);
+});
+
+test("crops a tall screenshot for vision and retains OCR captions separately", () => {
+  const source = layout();
+  source.height = 1000;
+  for (const word of source.textAnnotations.slice(1)) {
+    for (const vertex of word.boundingPoly.vertices) vertex.y += 350;
+  }
+  const result = detectNumberedWorksheet(source);
+  assert.deepEqual(result.crop, { left: 0, top: 370, width: 580, height: 280 });
+  assert.equal(result.groups[0].before, "Реши примеры.");
+  assert.equal(result.footer, "5 мин 30 с");
+});
+
 test("Timeweb worksheet call carries source ranges and the photo once", async () => {
   const worksheet = detectNumberedWorksheet(layout());
   const imageUrl = "data:image/jpeg;base64,ZmFrZQ==";
   const formattedContent = { blocks: [list(41), list(47)] };
-  const raw = JSON.stringify({
-    title: "Задания", summary: "Примеры", category: AI_CATEGORIES[0], section: AI_SECTIONS[0],
-    topic: "арифметика", tags: [], formattedContent, hasTable: false, hasFormulas: true,
-    hasRecognitionErrors: false, textQuality: AI_TEXT_QUALITY_VALUES[0], notes: "", corrections: []
-  });
+  const examples = Object.fromEntries(formattedContent.blocks.flatMap(block => block.items.map((item, index) => [block.start + index, item])));
+  const raw = JSON.stringify({ examples });
   let calls = 0;
   const result = await processTimeweb("OCR", {
     timeweb: { enabled: true, apiKey: "fake", baseURL: "https://offline.invalid/v1", model: "fake", timeoutMs: 2000, maxTokens: 600 },
@@ -80,6 +106,8 @@ test("Timeweb worksheet call carries source ranges and the photo once", async ()
   });
   assert.equal(calls, 1);
   assert.equal(result.error, undefined);
+  assert.equal(result.textQuality, "full_text");
+  assert.equal(result.title, "Арифметические примеры №41–52");
   assert.deepEqual(result.formattedContent.blocks.filter(block => block.type === "list"), formattedContent.blocks);
   assert.match(result.cleanText, /^41\. 11 : 2 \+ 5 =$/mu);
 });

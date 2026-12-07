@@ -3,6 +3,9 @@ export const AI_UNAVAILABLE_MESSAGE = "Описание и оформление 
 export const AI_CONNECTION_UNAVAILABLE_MESSAGE = "Текст распознан. Из-за проблем со связью описание и оформление временно недоступны. Обработка не списана. Повторите обработку немного позже.";
 
 export function getAiUnavailableMessage(error) {
+  if (error === "Timeweb: EQUATION_UNVERIFIED" || error === "EQUATION_IMAGE_UNAVAILABLE") {
+    return "Не удалось сверить переменную в уравнении. Сохранён исходный OCR-текст. Обработка не списана.";
+  }
   if (error === "Timeweb: WORKSHEET_STRUCTURE_UNVERIFIED" || error === "WORKSHEET_IMAGE_UNAVAILABLE") {
     return "Порядок или содержание примеров не удалось сверить с фото. Сохранён исходный OCR-текст. Обработка не списана.";
   }

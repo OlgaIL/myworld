@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import sharp from "sharp";
 import {
   OPENAI_MODEL,
   TIMEWEB_AI_ENABLED,
@@ -26,6 +27,7 @@ import {
 import { OPENAI_API_KEY, TIMEWEB_API_KEY, YANDEX_API_KEY, YANDEX_FOLDER_ID } from "../config/private-env.js";
 import { isTimewebWorksheetEnabled, safeTimewebSettings } from "../config/timeweb.js";
 import { detectNumberedWorksheet } from "../utils/numberedWorksheet.js";
+import { detectEquationReview } from "../utils/equationReview.js";
 import { matchesOcrLayout } from "../utils/ocrLayout.js";
 import * as aiService from "./aiService.js";
 import { processTimeweb } from "./timewebAiService.js";
@@ -196,29 +198,40 @@ export async function recognizeWithPipeline(imagePath, pipeline, { captureLayout
   });
 }
 
-async function enrichNumberedWorksheet(text, worksheet, layout, sourceImage) {
-  let image;
-  try { image = await fs.readFile(sourceImage.path); } catch { /* Handled as unavailable below. */ }
-  if (!image || !matchesOcrLayout(layout, image)) {
-    return aiService.errorResult("WORKSHEET_IMAGE_UNAVAILABLE");
+async function enrichWithMathImage(text, { worksheet, equation }, layout, sourceImage) {
+  let imageUrl;
+  try {
+    const image = await fs.readFile(sourceImage.path);
+    if (matchesOcrLayout(layout, image)) {
+      const crop = equation?.crop ?? worksheet?.crop;
+      const content = crop ? await sharp(image).extract(crop).png().toBuffer() : image;
+      const mimeType = crop ? "image/png" : sourceImage.mimeType;
+      imageUrl = `data:${mimeType};base64,${content.toString("base64")}`;
+    }
+  } catch { /* Treat an unreadable source like unavailable visual evidence. */ }
+  if (!imageUrl) {
+    const code = equation ? "EQUATION_IMAGE_UNAVAILABLE" : "WORKSHEET_IMAGE_UNAVAILABLE";
+    return aiService.errorResult(code, { errorCode: code });
   }
-  const imageUrl = `data:${sourceImage.mimeType};base64,${image.toString("base64")}`;
   return processTimeweb(text, {
-    timeweb: getTimewebOptions(), worksheet: { ...worksheet, imageUrl }
+    timeweb: getTimewebOptions(),
+    worksheet: worksheet ? { ...worksheet, imageUrl } : null,
+    equation: equation ? { ...equation, imageUrl } : null
   });
 }
 
 export async function enrichWithPipeline(text, pipeline, {
   trigger = "upload", persistMetrics, layout = null, layoutVerified = false, sourceImage = null
 } = {}) {
-  const worksheet = isTimewebWorksheetEnabled() && pipeline.pipeline === PROCESSING_PIPELINES.STANDARD
+  const canCheckMath = isTimewebWorksheetEnabled() && pipeline.pipeline === PROCESSING_PIPELINES.STANDARD
     && pipeline.ocrProvider === "google" && pipeline.aiProvider === "timeweb" && layoutVerified && layout?.text === text
-    && sourceImage?.path && ["image/jpeg", "image/png", "image/webp"].includes(sourceImage.mimeType)
-    ? detectNumberedWorksheet(layout) : null;
-  if (worksheet) {
+    && sourceImage?.path && ["image/jpeg", "image/png", "image/webp"].includes(sourceImage.mimeType);
+  const worksheet = canCheckMath ? detectNumberedWorksheet(layout) : null;
+  const equation = canCheckMath && !worksheet ? detectEquationReview(layout) : null;
+  if (worksheet || equation) {
     return runMeasuredLlmAttempt({
       pipeline, trigger, inputKind: "image", persist: persistMetrics,
-      execute: () => enrichNumberedWorksheet(text, worksheet, layout, sourceImage)
+      execute: () => enrichWithMathImage(text, { worksheet, equation }, layout, sourceImage)
     });
   }
 

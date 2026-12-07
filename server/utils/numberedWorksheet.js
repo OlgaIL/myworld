@@ -25,11 +25,16 @@ export function detectNumberedWorksheet(layout) {
   const words = layoutWords(layout.textAnnotations);
   const columns = [];
   for (const word of words) {
-    const marker = /^(\d{2,4})\.(\d*)$/u.exec(word.text);
+    const marker = /^(\d{1,4})\.([-+−–—\d\s.,:×xх*·∙•⋅÷/()[\]=]*)$/iu.exec(word.text);
     if (!marker) continue;
     const anchor = { ...word, number: Number(marker[1]), suffix: marker[2] };
-    const column = columns.find(group => Math.abs(group.left - word.left) <= word.height * 0.25);
-    if (column) column.anchors.push(anchor);
+    const tolerance = word.height * 0.25;
+    const column = columns.find(group => Math.abs(group.left - word.left) <= tolerance
+      || (!anchor.suffix && group.anchors.some(other => !other.suffix && Math.abs(other.right - word.right) <= tolerance)));
+    if (column) {
+      column.left = Math.min(column.left, word.left);
+      column.anchors.push(anchor);
+    }
     else columns.push({ left: word.left, anchors: [anchor] });
   }
   const aligned = columns.filter(column => column.anchors.length >= 5).sort((a, b) => a.left - b.left);
@@ -64,6 +69,18 @@ export function detectNumberedWorksheet(layout) {
     && arithmeticOperator.test(row.ocr) && row.digits.length >= 2);
   if (mathRows.length < anchors.length * 0.8) return null;
 
+  const firstExampleTop = Math.min(...groups.map(group => group.top));
+  const lastExampleBottom = Math.max(...groups.map(group => group.bottom));
+  let crop;
+  // Tall screenshots can devote much of the model's resolution to the phone UI.
+  if (layout.height && firstExampleTop > layout.height * 0.18) {
+    const heights = anchors.map(anchor => anchor.height).sort((a, b) => a - b);
+    const padding = heights[Math.floor(heights.length / 2)] * 2;
+    const top = Math.max(0, Math.floor(firstExampleTop - padding));
+    const bottom = Math.min(layout.height, Math.ceil(lastExampleBottom + padding));
+    crop = { left: 0, top, width: layout.width, height: bottom - top };
+  }
+
   const textBetween = (top, bottom) => reconstructGoogleOcrLines([null, ...words
     .filter(word => word.top > top && word.bottom < bottom)
     .map(word => layout.textAnnotations[word.index])]);
@@ -72,7 +89,7 @@ export function detectNumberedWorksheet(layout) {
     group.before = group.top > previousBottom ? textBetween(previousBottom, group.top) : "";
     previousBottom = Math.max(previousBottom, group.bottom);
   }
-  return { groups, footer: textBetween(previousBottom, Infinity) };
+  return { groups, footer: textBetween(previousBottom, Infinity), ...(crop ? { crop } : {}) };
 }
 
 export function reconcileNumberedWorksheet(content, worksheet) {
