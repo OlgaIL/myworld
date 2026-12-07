@@ -95,3 +95,7 @@ export function hasAlignedShortValueRows(layout) {
     return false;
   });
 }
+
+export function hasBorderlessTableEvidence(layout) {
+  return Boolean(findBorderlessValueTable(layout) || hasAlignedShortValueRows(layout));
+}

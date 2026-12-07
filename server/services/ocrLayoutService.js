@@ -7,11 +7,10 @@ import { isRequisiteLayoutEnabled } from "./requisiteProcessingService.js";
 import { isStatementHeadingOrderEnabled } from "./statementHeadingPreviewService.js";
 import { isTimewebWorksheetEnabled } from "../config/timeweb.js";
 
-// Retrying formatting must only read an existing, owned cache: never invoke OCR.
-export async function loadRequisiteOcrLayout(document, { guest = false, runQuery = query,
-  readImage = fs.readFile, env = process.env } = {}) {
-  if ((!isRequisiteLayoutEnabled(env) && !isStatementHeadingOrderEnabled(env) && !isTimewebWorksheetEnabled(env))
-    || !document?.id || !document.storage_path) return null;
+export async function loadVerifiedOcrLayout(document, {
+  guest = false, runQuery = query, readImage = fs.readFile, acceptLayout
+} = {}) {
+  if (!document?.id || !document.storage_path) return null;
   const ownerId = guest ? document.guest_session_id : document.user_id;
   if (!ownerId) return null;
   const parent = guest ? "guest_documents" : "photos";
@@ -21,9 +20,15 @@ export async function loadRequisiteOcrLayout(document, { guest = false, runQuery
     const cached = await runQuery(`select l.artifact from document_ocr_layouts l
       join ${parent} d on d.id = l.${column} where d.id = $1 and d.${owner} = $2`, [document.id, ownerId]);
     const layout = cached.rows[0]?.artifact;
-    if (!layout) return null;
+    if (!layout || (acceptLayout && !acceptLayout(layout))) return null;
     return matchesOcrLayout(layout, await readImage(document.storage_path)) ? layout : null;
   } catch { return null; }
+}
+
+// Retrying formatting must only read an existing, owned cache: never invoke OCR.
+export async function loadRequisiteOcrLayout(document, { env = process.env, ...options } = {}) {
+  if (!isRequisiteLayoutEnabled(env) && !isStatementHeadingOrderEnabled(env) && !isTimewebWorksheetEnabled(env)) return null;
+  return loadVerifiedOcrLayout(document, options);
 }
 
 export async function loadPhotoOcrLayout(photo, runQuery = query) {

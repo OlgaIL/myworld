@@ -9,8 +9,8 @@ import { validateTableSources } from "../utils/tableAnchors.js";
 import { matchesOcrLayout } from "../utils/ocrLayout.js";
 import { loadPhotoOcrLayout } from "./ocrLayoutService.js";
 import { extractGoogleOcrResult, readGoogleOcrImage } from "./ocrService.js";
-import { findBorderlessValueTable, hasAlignedShortValueRows } from "../utils/borderlessTable.js";
-import { isTableSuspected } from "../utils/tableDetection.js";
+import { findBorderlessValueTable, hasBorderlessTableEvidence } from "../utils/borderlessTable.js";
+import { hasCoordinateRequisiteTable, isTableSuspected } from "../utils/tableDetection.js";
 import { providerRetryAfter } from "../utils/tableFailurePolicy.js";
 import { locateTableLayouts, tableSourceRanges } from "../utils/tableLayout.js";
 import { analyzeTableFailure, tableRepairInstruction } from "../utils/tableFailureAnalysis.js";
@@ -228,10 +228,10 @@ export function tablesToContent(tables) {
 export async function photoWithTableDetection(photo, {
   loadLayout = loadPhotoOcrLayout, resolveImage = (source) => managedFile(source, ["legacy", "users"])
 } = {}) {
-  if (photo.status !== "processed" || isTableSuspected(photo)) return photo;
+  if (photo.status !== "processed" || isTableSuspected(photo) || hasCoordinateRequisiteTable(photo.formatted_content)) return photo;
   try {
     const layout = await loadLayout(photo);
-    if ((findBorderlessValueTable(layout) || hasAlignedShortValueRows(layout))
+    if (hasBorderlessTableEvidence(layout)
       && matchesOcrLayout(layout, await fs.readFile(await resolveImage(photo.storage_path)))) {
       return { ...photo, has_table: true };
     }

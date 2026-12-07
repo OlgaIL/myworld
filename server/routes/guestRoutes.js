@@ -26,7 +26,7 @@ import {
   processImageWithPipeline
 } from "../services/processingPipelineService.js";
 import { getGuestDocumentAccess, getGuestDocumentExpiryDate, getGuestUploadGuardError, GUEST_SESSION_COOKIE_NAME, isGuestDocumentExpired, mapGuestDocumentInfo, parseCookies } from "../utils/guest.js";
-import { enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout } from "../services/ocrLayoutService.js";
+import { enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout, loadVerifiedOcrLayout } from "../services/ocrLayoutService.js";
 import { createRequestTimer } from "../utils/performanceLog.js";
 import { getProcessingServiceGuardError } from "../utils/photos.js";
 import { buildRecognizedResult, canRetryStoredEnrichment } from "../services/partialProcessingService.js";
@@ -38,6 +38,8 @@ import { managedFile } from "../services/guestStorageFiles.js";
 import { recordGuestFileRemoval } from "../services/guestStatisticsService.js";
 import { registerGuestUpload } from "../services/guestFileIntentService.js";
 import { attachUploadIntent, cancelFileIntent } from "../repositories/guestFileIntentsRepository.js";
+import { hasBorderlessTableEvidence } from "../utils/borderlessTable.js";
+import { hasCoordinateRequisiteTable } from "../utils/tableDetection.js";
 
 const router = Router();
 
@@ -252,7 +254,9 @@ async function enrichGuestDocumentWithAi({ text, timer, trigger = "upload", layo
     return aiResult;
   }
 
-  return aiResult;
+  return !aiResult.hasTable && !hasCoordinateRequisiteTable(aiResult.formattedContent)
+    && savedLayout?.text === text && hasBorderlessTableEvidence(savedLayout)
+    ? { ...aiResult, hasTable: true } : aiResult;
 }
 
 function buildGuestStateResponse({ guestSession = null, guestDocuments = [] } = {}) {
@@ -281,7 +285,16 @@ async function buildGuestStateForSession(guestSession, req) {
   }
 
   const guestDocuments = await listGuestDocumentsBySessionId(guestSession.id, authenticatedUserId(req));
-  return buildGuestStateResponse({ guestSession, guestDocuments });
+  const resolvedDocuments = await Promise.all(guestDocuments.map(async (document) => {
+    if (document.status !== "processed" || document.has_table || hasCoordinateRequisiteTable(document.formatted_content)) return document;
+    const layout = await loadVerifiedOcrLayout(document, {
+      guest: true,
+      acceptLayout: (candidate) => candidate.text === document.ocr_text && hasBorderlessTableEvidence(candidate),
+      readImage: async (source) => fs.promises.readFile(await managedFile(source, ["guests", "legacy"]))
+    });
+    return layout ? { ...document, has_table: true } : document;
+  }));
+  return buildGuestStateResponse({ guestSession, guestDocuments: resolvedDocuments });
 }
 
 async function getOrCreateGuestSession(req, res) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildGoogleOcrLayout, matchesOcrLayout } from "../utils/ocrLayout.js";
-import { recognizeAndCacheOcr, loadPhotoOcrLayout, loadRequisiteOcrLayout } from "../services/ocrLayoutService.js";
+import { recognizeAndCacheOcr, loadPhotoOcrLayout, loadRequisiteOcrLayout, loadVerifiedOcrLayout } from "../services/ocrLayoutService.js";
 import { extractDocumentTables } from "../services/documentTableService.js";
 
 const image = Buffer.from("synthetic-source-image");
@@ -11,6 +11,21 @@ const response = { fullTextAnnotation: { pages: [{ width: 300, height: 200 }] },
   ] } }
 ] };
 const layout = buildGoogleOcrLayout(response, image, "Repaired OCR text");
+
+test("guest table discovery reads only owned matching layouts and skips irrelevant images", async () => {
+  const document = { id: 7, guest_session_id: 9, storage_path: "synthetic" };
+  let imageReads = 0;
+  const options = { guest: true, runQuery: async (sql, args) => {
+    assert.match(sql, /d\.guest_session_id = \$2/u);
+    assert.deepEqual(args, [7, 9]);
+    return { rows: [{ artifact: layout }] };
+  }, readImage: async () => { imageReads++; return image; } };
+  assert.equal(await loadVerifiedOcrLayout(document, { ...options, acceptLayout: () => false }), null);
+  assert.equal(imageReads, 0);
+  assert.equal(await loadVerifiedOcrLayout(document, { ...options, acceptLayout: () => true }), layout);
+  assert.equal(imageReads, 1);
+  assert.equal(await loadVerifiedOcrLayout(document, { ...options, readImage: async () => Buffer.from("changed") }), null);
+});
 
 test("requisite retry reads only the owned matching cache for account or guest and does not trigger OCR", async () => {
   const env = {LOCAL_REQUISITE_LAYOUT_ENABLED:"true",DATABASE_URL:"postgres://test@localhost/test",NODE_ENV:"test"};
