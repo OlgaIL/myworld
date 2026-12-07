@@ -158,3 +158,24 @@ ${boundaries}
 OCR-текст:
 ${text}`.trim();
 }
+
+export function buildTimewebWorksheetMessages(text, { imageUrl, groups }) {
+  const ranges = groups.map(group => `${group.start}–${group.rows.at(-1).number}`).join(", ");
+  return [
+    { role: "system", content: `Перепиши печатные арифметические примеры с фото в Word2you. При расхождении сверяйся с фото. OCR — черновик.
+
+Для каждого заданного диапазона верни один блок list, ordered:true, start — исходный номер первого примера.
+В items ровно по одной строке на номер, по возрастанию. Пиши всё выражение с первого числа или скобки, со всеми знаками действий и завершающим «=». Номера примеров внутри строк не нужны. Не вычисляй ответы.
+Если не можешь прочитать символ, отметь его знаком «?». Не угадывай.
+Подписи, номера страницы, инструкции и заголовки листа в блоки не включай, их сохранит сервер.
+
+Верни только JSON по схеме:
+{"title":"короткое название листа","summary":"одно короткое предложение","category":"из списка","section":"из списка","topic":"арифметика","tags":["арифметика"],"formattedContent":{"blocks":[{"type":"list","ordered":true,"start":1,"items":["12 : 4 + 5 ="]}]},"hasTable":false,"hasFormulas":true,"hasRecognitionErrors":false,"textQuality":"full_text","corrections":[],"notes":""}
+Допустимые category: ${JSON.stringify(AI_CATEGORIES)}. Допустимые section: ${JSON.stringify(AI_SECTIONS)}.
+Если пример неразборчив полностью, установи hasRecognitionErrors:true и textQuality:"low_confidence".` },
+    { role: "user", content: [
+      { type: "text", text: `Диапазоны номеров по координатам: ${ranges}.\n\nOCR-текст для сверки с фото:\n${text}` },
+      { type: "image_url", image_url: { url: imageUrl, detail: "high" } }
+    ] }
+  ];
+}

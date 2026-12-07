@@ -85,7 +85,9 @@ export function createOcrReviewService({ manifestPath = process.env.OCR_REVIEW_M
         text = ocr.text;
         layout = ocr.layout;
         if (text.trim().length < 10) return finish(mapOcrReviewResult(id, text, {}, "no_text", audience));
-        result = await enrichWithVerifiedOcrLayout(text, pipeline, { ...options, layout, enrich });
+        result = await enrichWithVerifiedOcrLayout(text, pipeline, {
+          ...options, layout, sourceImage: { path: file.path, mimeType: file.mime }, enrich
+        });
       }
       const record = reviewRecord(id, text, result, result.error ? "recognized" : "processed");
       const info = mapReviewRecord(record, audience);

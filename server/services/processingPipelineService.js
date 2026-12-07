@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import {
   OPENAI_MODEL,
   TIMEWEB_AI_ENABLED,
@@ -23,8 +24,11 @@ import {
   YANDEX_OCR_MODEL
 } from "../config/env.js";
 import { OPENAI_API_KEY, TIMEWEB_API_KEY, YANDEX_API_KEY, YANDEX_FOLDER_ID } from "../config/private-env.js";
-import { safeTimewebSettings } from "../config/timeweb.js";
+import { isTimewebWorksheetEnabled, safeTimewebSettings } from "../config/timeweb.js";
+import { detectNumberedWorksheet } from "../utils/numberedWorksheet.js";
+import { matchesOcrLayout } from "../utils/ocrLayout.js";
 import * as aiService from "./aiService.js";
+import { processTimeweb } from "./timewebAiService.js";
 import { runMeasuredLlmAttempt } from "./llmAttemptMetricsService.js";
 import ocrService from "./ocrService.js";
 import { applyLocalRequisiteResult } from "./requisiteProcessingService.js";
@@ -192,7 +196,32 @@ export async function recognizeWithPipeline(imagePath, pipeline, { captureLayout
   });
 }
 
-export async function enrichWithPipeline(text, pipeline, { trigger = "upload", persistMetrics, layout = null, layoutVerified = false } = {}) {
+async function enrichNumberedWorksheet(text, worksheet, layout, sourceImage) {
+  let image;
+  try { image = await fs.readFile(sourceImage.path); } catch { /* Handled as unavailable below. */ }
+  if (!image || !matchesOcrLayout(layout, image)) {
+    return aiService.errorResult("WORKSHEET_IMAGE_UNAVAILABLE");
+  }
+  const imageUrl = `data:${sourceImage.mimeType};base64,${image.toString("base64")}`;
+  return processTimeweb(text, {
+    timeweb: getTimewebOptions(), worksheet: { ...worksheet, imageUrl }
+  });
+}
+
+export async function enrichWithPipeline(text, pipeline, {
+  trigger = "upload", persistMetrics, layout = null, layoutVerified = false, sourceImage = null
+} = {}) {
+  const worksheet = isTimewebWorksheetEnabled() && pipeline.pipeline === PROCESSING_PIPELINES.STANDARD
+    && pipeline.ocrProvider === "google" && pipeline.aiProvider === "timeweb" && layoutVerified && layout?.text === text
+    && sourceImage?.path && ["image/jpeg", "image/png", "image/webp"].includes(sourceImage.mimeType)
+    ? detectNumberedWorksheet(layout) : null;
+  if (worksheet) {
+    return runMeasuredLlmAttempt({
+      pipeline, trigger, inputKind: "image", persist: persistMetrics,
+      execute: () => enrichNumberedWorksheet(text, worksheet, layout, sourceImage)
+    });
+  }
+
   const result = await runMeasuredLlmAttempt({
     pipeline,
     trigger,

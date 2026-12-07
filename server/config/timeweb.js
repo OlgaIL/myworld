@@ -26,3 +26,7 @@ export function safeTimewebSettings(config) {
   return { enabled: config.enabled, configured: timewebConfigurationError({ ...config, enabled: true }) === null,
     model: config.model, timeoutMs: config.timeoutMs, maxTokens: config.maxTokens };
 }
+
+export function isTimewebWorksheetEnabled(env = process.env) {
+  return env.TIMEWEB_WORKSHEET_VISION_ENABLED === "true";
+}

@@ -234,7 +234,10 @@ async function enrichGuestDocumentWithAi({ text, timer, trigger = "upload", layo
   });
 
   const savedLayout = layout || (document ? await loadRequisiteOcrLayout(document, { guest: true }) : null);
-  const aiResult = await enrichWithVerifiedOcrLayout(text, pipeline, { trigger, layout: savedLayout });
+  const aiResult = await enrichWithVerifiedOcrLayout(text, pipeline, {
+    trigger, layout: savedLayout,
+    sourceImage: document ? { path: document.storage_path, mimeType: document.mime_type } : null
+  });
 
   timer.log("ai_finished", {
     pipeline: pipeline.pipeline,
@@ -773,7 +776,7 @@ router.post("/api/guest/upload", (req, res) => {
 
       const aiResult = await enrichGuestDocumentWithAi({
         text,
-        timer, layout: ocrResult.layout || null
+        timer, layout: ocrResult.layout || null, document: guestDocument
       });
 
       if (aiResult.error) {

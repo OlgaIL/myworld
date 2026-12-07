@@ -592,7 +592,8 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
     });
 
     const aiResult = await enrichWithVerifiedOcrLayout(text, pipeline, {
-      trigger: retryStoredEnrichment ? "retry" : "upload", layout: ocrLayout
+      trigger: retryStoredEnrichment ? "retry" : "upload", layout: ocrLayout,
+      sourceImage: { path: imagePath, mimeType: photo.mime_type }
     });
 
     timer.log("ai_finished", {

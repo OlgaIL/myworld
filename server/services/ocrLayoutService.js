@@ -5,11 +5,12 @@ import { normalizeOcrResult } from "../utils/ocr.js";
 import { enrichWithPipeline, recognizeWithPipeline } from "./processingPipelineService.js";
 import { isRequisiteLayoutEnabled } from "./requisiteProcessingService.js";
 import { isStatementHeadingOrderEnabled } from "./statementHeadingPreviewService.js";
+import { isTimewebWorksheetEnabled } from "../config/timeweb.js";
 
 // Retrying formatting must only read an existing, owned cache: never invoke OCR.
 export async function loadRequisiteOcrLayout(document, { guest = false, runQuery = query,
   readImage = fs.readFile, env = process.env } = {}) {
-  if ((!isRequisiteLayoutEnabled(env) && !isStatementHeadingOrderEnabled(env))
+  if ((!isRequisiteLayoutEnabled(env) && !isStatementHeadingOrderEnabled(env) && !isTimewebWorksheetEnabled(env))
     || !document?.id || !document.storage_path) return null;
   const ownerId = guest ? document.guest_session_id : document.user_id;
   if (!ownerId) return null;
@@ -49,9 +50,11 @@ export async function recognizeVerifiedOcr(imagePath, pipeline, {
 
 // Callers pass layouts from verified capture or the verified retry cache.
 export function enrichWithVerifiedOcrLayout(text, pipeline, {
-  layout = null, trigger, persistMetrics, enrich = enrichWithPipeline
+  layout = null, trigger, persistMetrics, sourceImage, enrich = enrichWithPipeline
 } = {}) {
-  return enrich(text, pipeline, { layout, layoutVerified: Boolean(layout), trigger, persistMetrics });
+  return enrich(text, pipeline, {
+    layout, layoutVerified: Boolean(layout), trigger, persistMetrics, ...(sourceImage ? { sourceImage } : {})
+  });
 }
 
 // Persist immediately after OCR, before the text LLM. A failed enrichment/restart

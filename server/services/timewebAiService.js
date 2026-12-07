@@ -1,14 +1,15 @@
 import OpenAI from "openai";
 import { timewebConfigurationError } from "../config/timeweb.js";
 import { AI_CATEGORIES, AI_SECTIONS, AI_TEXT_QUALITY_VALUES } from "./aiPrompt.js";
-import { parseAIResponse, errorResult } from "./aiService.js";
+import { parseAIResponse, errorResult, formattedContentToText } from "./aiService.js";
+import { reconcileNumberedWorksheet } from "../utils/numberedWorksheet.js";
 
 const SAFE_TRANSPORT_CODES = new Set([
   "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT",
   "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN",
   "ENETUNREACH", "EHOSTUNREACH", "CERT_HAS_EXPIRED", "UNABLE_TO_VERIFY_LEAF_SIGNATURE"
 ]);
-import { buildTimewebTextPrompt, buildTimewebTextSystemPrompt } from "./prompts/timewebPrompt.js";
+import { buildTimewebTextPrompt, buildTimewebTextSystemPrompt, buildTimewebWorksheetMessages } from "./prompts/timewebPrompt.js";
 
 class TimewebValidationError extends Error {
   constructor(reason, field) {
@@ -136,7 +137,9 @@ function safeUsage(usage = {}) {
   return result;
 }
 
-export async function processTimeweb(text, { timeweb = {}, logger = console, onRawResponse = null, fetchImplementation = globalThis.fetch } = {}) {
+export async function processTimeweb(text, {
+  timeweb = {}, worksheet = null, logger = console, onRawResponse = null, fetchImplementation = globalThis.fetch
+} = {}) {
   const startedAt = Date.now();
   const fail = (code, details = {}, diagnostics = {}) => {
     // One searchable line. Only fixed reasons/field paths and numeric metadata;
@@ -166,10 +169,11 @@ export async function processTimeweb(text, { timeweb = {}, logger = console, onR
         }
       } });
     const response = await client.chat.completions.create({
-      model: timeweb.model, temperature: 0.3, max_tokens: timeweb.maxTokens,
+      model: timeweb.model, temperature: worksheet ? 0 : 0.3, max_tokens: timeweb.maxTokens,
       response_format: { type: "json_object" },
-      messages: [{ role: "system", content: buildTimewebTextSystemPrompt() },
-        { role: "user", content: buildTimewebTextPrompt(text) }]
+      messages: worksheet ? buildTimewebWorksheetMessages(text, worksheet)
+        : [{ role: "system", content: buildTimewebTextSystemPrompt() },
+          { role: "user", content: buildTimewebTextPrompt(text) }]
     }, { signal: controller.signal });
     usage = safeUsage(response.usage);
     const choice = response.choices?.[0];
@@ -192,7 +196,21 @@ export async function processTimeweb(text, { timeweb = {}, logger = console, onR
     delete document.cleanText;
     const result = parseAIResponse(JSON.stringify(document), { sourceText: text, requireTableAnchors: true });
     if (result.error) return fail("TIMEWEB_INVALID_JSON", { usage }, { validationReason: "NORMALIZATION_FAILED" });
-    if (hasChangedMixedListMarkers(text, result.formattedContent)) {
+    if (worksheet) {
+      // Generic list normalization can strip a leading operand as a list marker.
+      // Worksheet item numbering is checked against the source coordinates instead.
+      const checked = reconcileNumberedWorksheet(validated.formattedContent, worksheet);
+      if (!checked) return fail("WORKSHEET_STRUCTURE_UNVERIFIED", { usage });
+      result.formattedContent = checked.content;
+      result.cleanText = formattedContentToText(checked.content);
+      result.hasTable = false;
+      result.hasFormulas = true;
+      result.hasRecognitionErrors = checked.digitDisagreement || result.textQuality === "low_confidence";
+      result.corrections = [];
+      result.notes = checked.digitDisagreement
+        ? "В отдельных примерах цифры по OCR и фото расходятся. Сверьте их с оригиналом."
+        : result.textQuality === "low_confidence" ? result.notes : "";
+    } else if (hasChangedMixedListMarkers(text, result.formattedContent)) {
       result.hasRecognitionErrors = true;
       result.notes = [result.notes, "Проверьте список по фото: при обработке могли измениться маркеры или границы пунктов."].filter(Boolean).join(" ");
       normalizations.push({ code: "LIST_STRUCTURE_REQUIRES_REVIEW", field: "formattedContent.blocks" });
