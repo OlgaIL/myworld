@@ -6,20 +6,18 @@
   border-radius: 20px;
   background: #f8fbff;
 }
-.table-result-example h3 { margin: 0 0 10px; }
+.table-result-example h2 { margin: 0 0 10px; }
+.table-result-example__comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin: 20px 0; }
+.table-result-example__comparison figure { margin: 0; }
+.table-result-example__comparison figcaption { margin-bottom: 8px; font-weight: 600; }
+.table-result-example__zoom { display: grid; place-items: center; width: 100%; padding: 12px; border: 1px solid #cbd8e8; border-radius: 10px; background: white; cursor: zoom-in; }
+.table-result-example__frame { position: relative; display: block; overflow: hidden; aspect-ratio: var(--crop-ratio); }
+.table-result-example__zoom .table-result-example__frame { width: min(100%, calc(320px * var(--crop-ratio))); }
+.table-result-example__frame > img { position: absolute; display: block; height: auto; }
+.handwriting-lightbox__content:has(.table-result-example__frame) { width: min(900px, 100%); }
+.handwriting-lightbox__content .table-result-example__frame { width: min(100%, calc((var(--dialog-height, 100dvh) - 128px) * var(--crop-ratio))); }
+.handwriting-lightbox__content .table-result-example__frame > img { max-width: none; max-height: none; border-radius: 0; box-shadow: none; }
 .table-result-example p { line-height: 1.6; }
-.table-result-example__scroll { max-width: 100%; overflow-x: auto; }
-.table-result-example table { width: 100%; border-collapse: collapse; background: white; }
-.table-result-example caption { padding: 12px 0; text-align: left; color: #526078; }
-.table-result-example th, .table-result-example td {
-  padding: 12px;
-  border: 1px solid #cbd8e8;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.table-result-example thead { background: #eaf1ff; }
-.table-result-example small { display: block; margin-top: 12px; color: #526078; line-height: 1.5; }
 @media (max-width: 480px) {
-  .table-result-example th, .table-result-example td { padding: 8px; }
-  .table-result-example .landing-button { width: 100%; box-sizing: border-box; text-align: center; }
+  .table-result-example__comparison { grid-template-columns: 1fr; }
 }

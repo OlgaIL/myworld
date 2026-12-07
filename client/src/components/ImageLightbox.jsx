@@ -50,7 +50,7 @@ export default function ImageLightbox({ image, onClose, tools, children }) {
         <>
           {closeButton}
           <figure className="handwriting-lightbox__content">
-            <img src={image.src} alt={image.alt} />
+            {children ?? <img src={image.src} alt={image.alt} />}
             <figcaption>{image.label}</figcaption>
           </figure>
         </>

@@ -1,26 +1,58 @@
-import { Link } from "react-router-dom";
-import { TABLE_UPLOAD_PATH } from "../utils/tableFlow";
+import { useState } from "react";
+import ImageLightbox from "./ImageLightbox";
 import "./TableResultExample.css";
 
+const previews = [
+  {
+    src: "/table-examples/grades-source.png", label: "Исходный снимок",
+    alt: "Таблица школьных оценок на исходном снимке", width: 636, height: 902,
+    crop: { x: 79, y: 260, width: 481, height: 598 }
+  },
+  {
+    src: "/table-examples/grades-result.png", label: "Результат в Word2you",
+    alt: "Распознанные предметы и оценки во вкладке «Таблицы»", width: 960, height: 854,
+    crop: { x: 32, y: 141, width: 900, height: 588 }
+  }
+];
+
+function ExampleImage({ image, loading }) {
+  const { crop } = image;
+  return (
+    <span className="table-result-example__frame" style={{ "--crop-ratio": crop.width / crop.height }}>
+      <img src={image.src} alt={image.alt} loading={loading} width={image.width} height={image.height} style={{
+        width: `${100 * image.width / crop.width}%`,
+        left: `${-100 * crop.x / crop.width}%`,
+        top: `${-100 * crop.y / crop.height}%`
+      }} />
+    </span>
+  );
+}
+
 export default function TableResultExample() {
+  const [lightbox, setLightbox] = useState(null);
+
   return (
     <article className="table-result-example" aria-labelledby="table-result-example-heading">
-      <h3 id="table-result-example-heading">Таблица остаётся таблицей</h3>
-      <p>Пример структуры на условных данных: значения расположены по строкам и столбцам. Это схема результата, а не пример распознавания фотографии.</p>
-      <div className="table-result-example__scroll" role="region" aria-label="Пример таблицы" tabIndex={0}>
-        <table>
-          <caption>Учебный пример · план занятий</caption>
-          <thead><tr><th scope="col">Тема</th><th scope="col">Часы</th><th scope="col">Задания</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">Введение</th><td>2</td><td>1–3</td></tr>
-            <tr><th scope="row">Практика</th><td>4</td><td>4–8</td></tr>
-            <tr><th scope="row">Повторение</th><td>2</td><td>9–10</td></tr>
-          </tbody>
-        </table>
+      <h2 id="table-result-example-heading">Реальный пример: таблица оценок</h2>
+      <p>Word2you перенёс предметы и оценки в таблицу, которую можно скопировать в Word.</p>
+      <div className="table-result-example__comparison">
+        {previews.map(image => (
+          <figure key={image.src}>
+            <figcaption>{image.label}</figcaption>
+            <button type="button" className="table-result-example__zoom" aria-label={`Увеличить: ${image.label}`} onClick={event => {
+              event.currentTarget.focus({ preventScroll: true });
+              setLightbox(image);
+            }}>
+              <ExampleImage image={image} loading="lazy" />
+            </button>
+          </figure>
+        ))}
       </div>
-      <p>После восстановления сверьте каждую ячейку с фото. Скопируйте таблицу и вставьте в Word с сохранением исходного форматирования.</p>
-      <Link className="landing-button landing-button--primary" to={TABLE_UPLOAD_PATH}>Загрузить фото таблицы</Link>
-      <small>Восстановление таблиц доступно после входа. Доступность и остаток попыток проверяются в аккаунте.</small>
+      {lightbox && (
+        <ImageLightbox image={lightbox} onClose={() => setLightbox(null)}>
+          <ExampleImage image={lightbox} />
+        </ImageLightbox>
+      )}
     </article>
   );
 }

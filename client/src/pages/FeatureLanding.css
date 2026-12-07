@@ -18,3 +18,22 @@
 .batch-promo-actions{display:flex;flex-direction:column;align-items:flex-start;gap:16px}
 .batch-promo-actions .landing-button{white-space:normal;text-align:center;max-width:100%;box-sizing:border-box}
 .batch-promo-actions__secondary{font-size:15px;line-height:1.5;color:#475467;text-underline-offset:3px}
+
+.table-promo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.table-promo-faq { margin-top: 20px; }
+.table-promo-faq article { padding: 16px 0; border-bottom: 1px solid #dfe5ef; }
+.table-promo-faq h3 { margin: 0 0 6px; font-size: 18px; }
+.table-promo-faq p { margin: 0; max-width: 760px; line-height: 1.6; }
+.feature-upload-action {
+  min-height: 48px;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  a.feature-upload-action:hover {
+    background: color-mix(in srgb, var(--logo-accent-color), white 7%);
+    box-shadow: 0 6px 14px rgba(51, 51, 119, 0.28);
+  }
+}
+a.feature-upload-action:active {
+  background: color-mix(in srgb, var(--logo-accent-color), black 20%);
+}
