@@ -27,7 +27,7 @@ import { getProcessingGuardError, getUserProductAccess, mapPhotoInfo } from "../
 import { buildRecognizedResult, canRetryStoredEnrichment } from "../services/partialProcessingService.js";
 import { withAccountOperation } from "../services/accountOperationLocks.js";
 import { deletePhotosForUser } from "../services/photoDeletionService.js";
-import { extractDocumentTables, photoWithTableHeaderRows } from "../services/documentTableService.js";
+import { extractDocumentTables, photoWithTableDetection, photoWithTableHeaderRows } from "../services/documentTableService.js";
 import { isTableSuspected } from "../utils/tableDetection.js";
 import { enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout } from "../services/ocrLayoutService.js";
 import { tableFailurePolicy } from "../utils/tableFailurePolicy.js";
@@ -220,7 +220,7 @@ router.get("/api/photos/:id/info", requireAuthenticatedUser, async (req, res) =>
       return res.status(404).json({ error: "Photo not found" });
     }
 
-    res.json(mapPhotoInfo(photo));
+    res.json(mapPhotoInfo(await photoWithTableDetection(photo)));
   } catch (error) {
     console.error("Photo info error:", error);
     res.status(500).json({ error: "PHOTO_INFO_FAILED" });
@@ -240,7 +240,7 @@ router.post("/api/photos/:id/tables", requireAuthenticatedUser, withAccountOpera
   if (photo.status !== "processed") return res.status(409).json({
     error: "TABLE_DOCUMENT_NOT_READY", info: mapPhotoInfo(photo)
   });
-  if (!isTableSuspected(photo)) {
+  if (!isTableSuspected(await photoWithTableDetection(photo))) {
     return res.status(409).json({ error: "TABLE_NOT_DETECTED" });
   }
   const client = await getPool().connect();

@@ -1,15 +1,20 @@
 import fs from "node:fs/promises";
 import OpenAI from "openai";
+import sharp from "sharp";
 import { managedFile } from "./guestStorageFiles.js";
 import { getDocumentTableOptions } from "../config/documentTables.js";
+import { GOOGLE_OCR_ENABLED } from "../config/env.js";
 import { timewebConfigurationError } from "../config/timeweb.js";
 import { validateTableSources } from "../utils/tableAnchors.js";
 import { matchesOcrLayout } from "../utils/ocrLayout.js";
 import { loadPhotoOcrLayout } from "./ocrLayoutService.js";
+import { extractGoogleOcrResult, readGoogleOcrImage } from "./ocrService.js";
+import { findBorderlessValueTable, hasAlignedShortValueRows } from "../utils/borderlessTable.js";
+import { isTableSuspected } from "../utils/tableDetection.js";
 import { providerRetryAfter } from "../utils/tableFailurePolicy.js";
 import { locateTableLayouts, tableSourceRanges } from "../utils/tableLayout.js";
 import { analyzeTableFailure, tableRepairInstruction } from "../utils/tableFailureAnalysis.js";
-import { buildTableImageGrid, tableImageGridPrompt, validateTablesAgainstImageGrid, isGridNumber, attachImageGridHeaders, recoverHeaderBoundedGrid } from "../utils/tableImageGrid.js";
+import { buildTableImageGrid, tableImageGridPrompt, validateTablesAgainstImageGrid, gridNumberKey, isGridNumber, attachImageGridHeaders, recoverHeaderBoundedGrid } from "../utils/tableImageGrid.js";
 import { planGridRecovery, cropTableGrid } from "../utils/tableGridRecovery.js";
 import { INVENTORY_SYSTEM, InventoryError, pageTableEvidence, pageInventoryHints, validatePageInventory, validateHeaderRows, containsWord, gridBox } from "../utils/tablePageInventory.js";
 import { extractInventoryParts } from "./tableInventoryPartsService.js";
@@ -220,6 +225,36 @@ export function tablesToContent(tables) {
   ]) };
 }
 
+export async function photoWithTableDetection(photo, {
+  loadLayout = loadPhotoOcrLayout, resolveImage = (source) => managedFile(source, ["legacy", "users"])
+} = {}) {
+  if (photo.status !== "processed" || isTableSuspected(photo)) return photo;
+  try {
+    const layout = await loadLayout(photo);
+    if ((findBorderlessValueTable(layout) || hasAlignedShortValueRows(layout))
+      && matchesOcrLayout(layout, await fs.readFile(await resolveImage(photo.storage_path)))) {
+      return { ...photo, has_table: true };
+    }
+  } catch { /* Leave unavailable cached evidence out of the discovery decision. */ }
+  return photo;
+}
+
+async function readTableCellCrop(image, layout, box) {
+  if (!GOOGLE_OCR_ENABLED) return "";
+  const input = sharp(image);
+  const { width, height, orientation } = await input.metadata();
+  if (width !== layout.width || height !== layout.height || (orientation && orientation !== 1)) return "";
+  const padding = Math.max(4, Math.round(box.height * 0.25));
+  const left = Math.max(0, Math.floor(box.left) - padding);
+  const top = Math.max(0, Math.floor(box.top) - padding);
+  const right = Math.min(width, Math.ceil(box.right) + padding);
+  const bottom = Math.min(height, Math.ceil(box.bottom) + padding);
+  const crop = await input.extract({ left, top, width: right - left, height: bottom - top })
+    .resize({ width: Math.min(500, (right - left) * 3) }).png().toBuffer();
+  const result = extractGoogleOcrResult(await readGoogleOcrImage(crop, 8000));
+  return typeof result === "string" ? result.trim() : "";
+}
+
 // Presentation-only recovery for an already saved result. No model call,
 // attempt reservation or database write: refreshing a ready document is enough.
 export async function photoWithTableHeaderRows(photo, { loadLayout = loadPhotoOcrLayout,
@@ -267,7 +302,7 @@ export function matchesTableSources(tables, sources) {
 
 export async function extractDocumentTables(photo, { config = getDocumentTableOptions(),
   layout = null, loadLayout = loadPhotoOcrLayout, client = null,
-  buildGrid = buildTableImageGrid,
+  buildGrid = buildTableImageGrid, readCellCrop = readTableCellCrop,
   resolveImage = (storagePath) => managedFile(storagePath, ["legacy", "users"]) } = {}) {
   const previous = photo.table_processing_context;
   let imageGrid = null;
@@ -316,6 +351,18 @@ export async function extractDocumentTables(photo, { config = getDocumentTableOp
     return describe({ status: "review", code: "TABLE_OCR_LAYOUT_UNAVAILABLE" }, "source");
   }
   imageGrid = await buildGrid(imageBuffer, savedLayout);
+  const borderless = imageGrid.status === "none" && !sources.length && findBorderlessValueTable(savedLayout);
+  if (borderless) {
+    phase = "borderless_coordinates";
+    const content = tablesToContent([{ ...borderless, tableId: "table-1" }]);
+    content.documentContent = { blocks: [
+      ...(borderless.before ? [{ type: "paragraph", text: borderless.before }] : []),
+      ...content.blocks,
+      ...(borderless.after ? [{ type: "paragraph", text: borderless.after }] : [])
+    ] };
+    content.placement = "ocr";
+    return describe({ status: "ready", code: null, content });
+  }
   const gridInstruction = tableImageGridPrompt(imageGrid);
   if (gridInstruction === null) return describe({ status: "review", code: "TABLE_GRID_TOO_LARGE" }, "grid");
   const imageUrl = `data:${mimeType};base64,${imageBuffer.toString("base64")}`;
@@ -477,7 +524,21 @@ export async function extractDocumentTables(photo, { config = getDocumentTableOp
     }
     if (!tables.length) return resultWithAttempt({ status: "no_tables", code: null });
     const checkedGrid = validateTablesAgainstImageGrid(tables, imageGrid);
-    const checkedLayout = inventoryChecked || (imageGrid.status === "detected" ? checkedGrid : locateTableLayouts(tables, ocrResult.textAnnotations));
+    const verifiedCells = new Set();
+    let checkedLayout = inventoryChecked || (imageGrid.status === "detected" ? checkedGrid : locateTableLayouts(tables, ocrResult.textAnnotations));
+    for (let checks = 0; checks < 2 && checkedLayout.reason === "CELL_VALUE_MISMATCH"
+      && checkedLayout.cellBox && !controller.signal.aborted; checks++) {
+      const [table, row, col] = checkedLayout.at;
+      phase = "cell_verification";
+      recovery = { verifiedCells: verifiedCells.size };
+      let seen;
+      try { seen = await readCellCrop(imageBuffer, ocrResult, checkedLayout.cellBox); }
+      catch { break; }
+      if (controller.signal.aborted || !seen || gridNumberKey(seen) !== gridNumberKey(tables[table].rows[row][col])) break;
+      verifiedCells.add(`${table}:${row}:${col}`);
+      recovery.verifiedCells = verifiedCells.size;
+      checkedLayout = locateTableLayouts(tables, ocrResult.textAnnotations, { verifiedCells });
+    }
     if (!checkedLayout.valid) return resultWithAttempt({ status: "review", code: checkedLayout.reason,
       validationDiagnostic: { stage: "grid", reason: checkedLayout.reason,
         ...(Number.isInteger(checkedLayout.at?.[0]) ? { field: checkedLayout.reason === "TABLE_GRID_HEADER_MISMATCH"
@@ -487,7 +548,8 @@ export async function extractDocumentTables(photo, { config = getDocumentTableOp
       // OCR can confirm a number without proving its column. Show this
       // uncertainty when the image did not yield an independent ruled grid.
       tables.forEach((table,t)=>table.rows.forEach((row,r)=>row.forEach((cell,c)=>{
-        if (isGridNumber(cell) && !checkedLayout.unverifiedCells.some(item=>item.table===t&&item.row===r&&item.col===c)) {
+        if (isGridNumber(cell) && !verifiedCells.has(`${t}:${r}:${c}`)
+          && !checkedLayout.unverifiedCells.some(item=>item.table===t&&item.row===r&&item.col===c)) {
           checkedLayout.unverifiedCells.push({table:t,row:r,col:c});
         }
       })));

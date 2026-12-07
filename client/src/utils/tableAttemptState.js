@@ -17,6 +17,7 @@ export function tableFailureMessage(info) {
   if (info?.tableNextAction === "repair_format") return "Не удалось оформить таблицу. Попробуйте ещё раз.";
   if (info?.tableNextAction === "split_grid") return "Не удалось собрать все таблицы. Попробуем обработать их по отдельности.";
   if (info?.tableNextAction === "inventory_page") return "Не удалось собрать все таблицы. Проверим всю страницу и обработаем таблицы по отдельности.";
+  if (info?.tableNextAction === "verify_cell_crop") return "В одной ячейке распознавание расходится с фото. При повторной сборке проверим её отдельно.";
   if (info?.tableFailureKind === "source") return "Для сборки таблиц загрузите этот документ заново.";
   if (["service", "placement"].includes(info?.tableFailureKind)) return "Не удалось завершить сборку таблиц из-за технической ошибки.";
   if (info?.tableStatus === "no_tables") return "Не удалось найти таблицы на фото.";

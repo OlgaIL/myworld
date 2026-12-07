@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { tablesToContent, validateTableLayout, validateTablePayload } from "../services/documentTableService.js";
 import { isTableSuspected } from "../utils/tableDetection.js";
+import { findBorderlessValueTable, hasAlignedShortValueRows } from "../utils/borderlessTable.js";
+import { locateTableLayouts } from "../utils/tableLayout.js";
 
 const table = {
   title: "Таблица 17 — Вводы, МВт",
@@ -31,6 +33,34 @@ function tableAnnotations() {
   }
   return words;
 }
+
+test("pairs right-aligned measurements with wrapped labels and reference lines", () => {
+  const words = [annotation("page", 0, 0), annotation("Документ", 30, 30)];
+  for (const [index, label] of ["Т4 свободный", "Второй", "Третий", "Четвёртый", "Пятый"].entries()) {
+    const y = 110 + index * 75;
+    words.push(annotation(label, 30, y), annotation(`${index + 2},5 ммоль/л`, 870, y),
+      annotation("Пояснение к показателю", 30, y + 23), annotation("1 - 9 ммоль/л", 870, y + 23));
+  }
+  const result = findBorderlessValueTable({ width: 1000, textAnnotations: words });
+  assert.equal(result.rows.length, 5);
+  assert.deepEqual(result.rows[0], ["Т4 свободный\nПояснение к показателю", "2,5 ммоль/л\n1 - 9 ммоль/л"]);
+  assert.equal(result.before, "Документ");
+});
+
+test("recognizes aligned short values and accepts only a separately verified OCR conflict", () => {
+  const words = [annotation("page", 0, 0), annotation("Предмет", 40, 35), annotation("Оценка", 850, 35)];
+  const labels = ["Первый", "Второй", "Третий", "Четвёртый", "Пятый", "Шестой"];
+  for (const [i, label] of labels.entries()) {
+    words.push(annotation(label, 40, 90 + i * 32), annotation(i === 3 ? "50" : "5", 850, 90 + i * 32));
+  }
+  const grid = [{ title: "", headers: ["Предмет", "Оценка"], rows: labels.map(label => [label, "5"]) }];
+  assert.equal(hasAlignedShortValueRows({ width: 1000, textAnnotations: words }), true);
+  const unchecked = locateTableLayouts(grid, words);
+  assert.equal(unchecked.reason, "CELL_VALUE_MISMATCH");
+  assert.deepEqual(unchecked.at, [0, 3, 1]);
+  assert.equal(unchecked.cellBox.text, "50");
+  assert.equal(locateTableLayouts(grid, words, { verifiedCells: new Set(["0:3:1"]) }).valid, true);
+});
 
 test("validates rows and columns against independent OCR coordinates", () => {
   assert.deepEqual(validateTableLayout([table], tableAnnotations()), { valid: true, reason: null });

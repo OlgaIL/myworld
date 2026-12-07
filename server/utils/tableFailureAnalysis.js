@@ -19,6 +19,9 @@ export function analyzeTableFailure(status, code, context = null, { pageInventor
   if (PLACEMENT.has(code)) return { kind: "placement", action: "review_placement", retryable: false };
   if (status === "error") return { kind: "service", action: "review_service", retryable: false };
   const diagnostic = context?.diagnostic;
+  if (code === "CELL_VALUE_MISMATCH" && context?.phase === "initial" && context?.gridEvidence?.status === "none") {
+    return { kind: "grid", action: "verify_cell_crop", retryable: true };
+  }
   // Old count failures now have a different, concrete strategy available.
   // Once splitting was tried, another identical quality retry is not useful.
   if (["TABLE_GRID_COUNT_MISMATCH", "TABLE_COUNT_MISMATCH"].includes(code)

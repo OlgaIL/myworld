@@ -6,6 +6,13 @@ import { hasDetachedLeadingNumbers, repairDetachedLeadingNumbers } from "../util
 
 let googleClient;
 
+export async function readGoogleOcrImage(image, timeout = 30000) {
+  googleClient ||= new vision.ImageAnnotatorClient();
+  const [result] = await googleClient.textDetection(Buffer.isBuffer(image) ? { image: { content: image } } : image,
+    { timeout, retry: null });
+  return result;
+}
+
 // -------------------------
 // Exported recognize
 // -------------------------
@@ -30,9 +37,7 @@ export default {
 async function recognizeGoogle(imagePath, { captureLayout = false } = {}) {
   try {
     const image = captureLayout ? await fs.promises.readFile(imagePath) : null;
-    googleClient ||= new vision.ImageAnnotatorClient();
-    const [result] = await googleClient.textDetection(image ? { image: { content: image } } : imagePath,
-      { timeout:30000, retry:null });
+    const result = await readGoogleOcrImage(image || imagePath);
     if (result.error) {
       console.error("Google OCR response error:", {
         code: result.error.code,

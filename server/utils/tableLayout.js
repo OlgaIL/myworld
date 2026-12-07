@@ -16,7 +16,7 @@ export function layoutWords(annotations) {
   });
 }
 
-function linesOf(words) {
+export function linesOf(words) {
   const lines = [];
   for (const word of [...words].sort((a,b) => a.y-b.y || a.left-b.left)) {
     let line = lines.find(l => Math.abs(l.y-word.y) <= Math.min(l.height,word.height)*0.55);
@@ -81,7 +81,7 @@ function labelMatches(lines,value) {
 
 // Row bands can contain wrapped cells. Numeric cells must still match literally,
 // stay in their columns and occur below the preceding row, including sparse rows.
-export function locateTableLayouts(tables, annotations) {
+export function locateTableLayouts(tables, annotations, { verifiedCells = new Set() } = {}) {
   const words=layoutWords(annotations), lines=linesOf(words), regions=[],unverifiedCells=[];
   if(lines.length<3) return {valid:false,reason:"NO_OCR_LAYOUT"};
   let afterY=-Infinity;
@@ -154,8 +154,11 @@ export function locateTableLayouts(tables, annotations) {
       let left=-Infinity,right=Infinity;
       for(let c=cell.col-1;c>=0;c--)if(centers[c]!==null){left=(centers[c]+center)/2;break;}
       for(let c=cell.col+1;c<centers.length;c++)if(centers[c]!==null){right=(centers[c]+center)/2;break;}
-      const conflicting=cell.numeric&&words.some(w=>w.y>=cell.lower&&w.y<cell.upper&&w.x>left&&w.x<right&&numeric(w.text));
-      if(conflicting)return {valid:false,reason:"CELL_VALUE_MISMATCH",at:[tableIndex,cell.row,cell.col]};
+      const conflicting=cell.numeric&&words.filter(w=>w.y>=cell.lower&&w.y<cell.upper&&w.x>left&&w.x<right&&numeric(w.text));
+      const cellId=`${tableIndex}:${cell.row}:${cell.col}`;
+      if (verifiedCells.has(cellId)) continue;
+      if(conflicting?.length)return {valid:false,reason:"CELL_VALUE_MISMATCH",at:[tableIndex,cell.row,cell.col],
+        ...(conflicting.length === 1 ? { cellBox: conflicting[0] } : {})};
       unverifiedCells.push({table:tableIndex,row:cell.row,col:cell.col});
     }
     let top=Math.min(...headerMatches.map(p=>p.top));
