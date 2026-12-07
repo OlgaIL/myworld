@@ -8,7 +8,7 @@ export default function DocumentUploadDialog({upload}) {
   const count=selection.items.length;
   const multiple=count>1;
   const later=count-processCount;
-  const itemName = isPdf ? "страницы" : "фото";
+  const itemName = isPdf ? (multiple ? "страницы" : "страницу") : "фото";
   const uploadLabel = isPdf ? "Загрузить PDF" : `Загрузить ${count} фото`;
   const label = processCount === 0 ? `Сохранить ${itemName} без обработки` : uploadLabel;
   const photoTitle = multiple ? "Как загрузить фотографии?" : "Загрузить фото";

@@ -39,6 +39,14 @@ export function useDocumentUpload({user,reloadPhotos,reloadUser,batchContext,onD
     });
   }
 
+  function selectFiles(files, context, pdf = false) {
+    const items = makeUploadItems(files);
+    const mode = context.mode || (items.length === 1 ? "separate" : "group");
+    const nextSelection = { items, mode, context, pdf };
+    if (items.length === 1 && balance > 0 && user.processingAllowed !== false) void startUpload(nextSelection);
+    else setSelection(nextSelection);
+  }
+
   function handleUpload(event,context={}){
     const files=Array.from(event.target.files||[]);event.target.value="";
     if(!files.length||inFlight.current||!user)return;
@@ -49,11 +57,7 @@ export function useDocumentUpload({user,reloadPhotos,reloadUser,batchContext,onD
       return;
     }
     clearSelection();
-    const items=makeUploadItems(files);
-    const mode = context.mode || (items.length === 1 ? "separate" : "group");
-    const nextSelection={items,mode,context};
-    if(files.length===1 && balance>0 && user.processingAllowed!==false)void startUpload(nextSelection);
-    else setSelection(nextSelection);
+    selectFiles(files, context);
     if(files.length>1)trackGoal("account_batch_selected",{source:batchContext?.source||"cabinet_upload",placement:batchContext?.placement||"cabinet",file_count:files.length});
   }
   async function handlePdfUpload(file) {
@@ -65,17 +69,15 @@ export function useDocumentUpload({user,reloadPhotos,reloadUser,batchContext,onD
     setUploading(true);
     setUploadMessage("Открываем PDF…");
 
+    let pages;
     try {
       const { preparePdfPages } = await import("../utils/preparePdfPages").catch((error) => {
         throw new Error("Не удалось запустить загрузку PDF. Обновите страницу и попробуйте снова.", { cause: error });
       });
-      const pages = await preparePdfPages(file, {
+      pages = await preparePdfPages(file, {
         signal: controller.signal,
         onProgress: (page, total) => setUploadMessage(`Подготавливаем страницу PDF ${page} из ${total}…`)
       });
-      if (!controller.signal.aborted) {
-        setSelection({ items: makeUploadItems(pages), mode: "group", context: {}, pdf: true });
-      }
     } catch (error) {
       if (!controller.signal.aborted) setError(error.message);
     } finally {
@@ -86,6 +88,7 @@ export function useDocumentUpload({user,reloadPhotos,reloadUser,batchContext,onD
         setUploadMessage("");
       }
     }
+    if (pages && !controller.signal.aborted) selectFiles(pages, {}, true);
   }
 
   function chooseMode(mode){setSelection(s=>({...s,mode}));}
@@ -97,7 +100,7 @@ export function useDocumentUpload({user,reloadPhotos,reloadUser,batchContext,onD
     URL.revokeObjectURL(selected.url);
     urls.current.delete(selected.url);
     setSelection(items.length ? { ...selection, items,
-      mode: !selection.pdf && !selection.context.mode && items.length === 1 ? "separate" : selection.mode } : null);
+      mode: !selection.context.mode && items.length === 1 ? "separate" : selection.mode } : null);
   }
   const {exceedsPageLimit,exceedsBatchLimit}=selectionLimits(selection);
   const processCount = user?.processingAllowed === false ? 0 : Math.min(selection?.items.length || 0, balance);

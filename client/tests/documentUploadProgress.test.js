@@ -15,6 +15,7 @@ test("saved pages replace selected slots without changing the expected count",()
   const view=documentUploadView(doc,[saved(1)],{active:true,mode:"group",documentId:"doc",items:[{...item(1,"done"),filename:"1.jpg",pageId:"1"},item(2,"uploading"),item(3)]});
   assert.equal(view.expected,3);assert.equal(view.uploaded,1);assert.equal(view.processed,1);
   assert.equal(view.rows.filter(p=>p.placeholder).length,2);
+  assert.equal(view.singlePage,false);
   assert.equal(view.reason,"Дождитесь окончания загрузки.");
 });
 test("the archive API manifest retains missing pages after navigation or reload",()=>{
@@ -26,6 +27,20 @@ test("a mixed document counts results, processing and errors independently",()=>
   const view=documentUploadView({...doc,activity:{processing:true}},[saved(1),saved(2,"recognized"),saved(3,"error"),saved(4,"processing")]);
   assert.equal(view.expected,4);assert.equal(view.uploaded,4);assert.equal(view.processed,2);assert.equal(view.errors,1);assert.equal(view.processing,1);
   assert.equal(view.reason,"Дождитесь окончания обработки.");
+});
+test("one saved page keeps its layout during processing and after a group upload",()=>{
+  const retry=documentUploadView({...doc,activity:{processing:true}},[saved(1,"processing")]);
+  assert.equal(retry.visible,true);
+  assert.equal(retry.singlePage,true);
+  assert.equal(retry.reason,"Дождитесь окончания обработки.");
+
+  const uploadedItem={...item(1,"done"),filename:"1.jpg",pageId:"1"};
+  const finished=documentUploadView(doc,[saved(1)],{mode:"group",documentId:"doc",active:false,items:[uploadedItem]});
+  assert.equal(finished.visible,true);
+  assert.equal(finished.singlePage,true);
+
+  const pending=documentUploadView({id:"upload"},[],{mode:"group",active:true,items:[item(1,"uploading")]});
+  assert.equal(pending.singlePage,false);
 });
 test("an unconfirmed request remains distinct from a known processing failure",()=>{
   const view=documentUploadView(doc,[],{active:false,mode:"group",documentId:"doc",items:[item(1,"interrupted"),item(2,"not_started")]});

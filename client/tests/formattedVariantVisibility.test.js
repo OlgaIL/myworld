@@ -62,6 +62,10 @@ test("formatted tab is hidden only for an exact duplicate of plain paragraphs", 
         label: match[1].replace(/<[^>]*>/gu, ""), selected: match[0].includes('aria-selected="true"')
       }));
       assert.equal(tabs.some(tab => tab.label === "Оформленный"), scenario.visible);
+      if (info.hasTable) {
+        assert.match(tabs.at(-2).label, /^Таблицы/u);
+        assert.deepEqual(tabs.at(-1), { label: "Оформленный", selected: true });
+      }
       if (!scenario.visible) {
         assert.doesNotMatch(html, /class="document-page__formatted"/u);
         assert.ok(html.includes("Первый абзац."));

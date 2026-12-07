@@ -361,12 +361,12 @@ function DocumentTextVariants({
       ? [{ id: "improved", label: "Улучшенный", text: improvedText,
         html: improvedHasRichContent ? getFormattedHtml(improvedContent) : undefined }]
       : []),
-    ...(!hideFormatted ? [{ id: "formatted", label: "Оформленный", text: formattedText, formatted: true, locked: !isAuthenticated,
-      html: formattedContent ? getFormattedHtml(formattedContent) : undefined }] : []),
     ...(info?.hasTable && ["processed", "recognized"].includes(info?.status) ? [{ id: "tables", label: "Таблицы",
       text: tableReady ? getFormattedText(tableContent) : "", tables: true, locked: tableLocked,
       disabled: tableDocumentUnavailable,
-      html: tableReady ? getFormattedHtml(tableContent) : undefined }] : [])
+      html: tableReady ? getFormattedHtml(tableContent) : undefined }] : []),
+    ...(!hideFormatted ? [{ id: "formatted", label: "Оформленный", text: formattedText, formatted: true, locked: !isAuthenticated,
+      html: formattedContent ? getFormattedHtml(formattedContent) : undefined }] : [])
   ];
   const activeTab = controlledTab ?? (tabSelection.documentId === documentId ? tabSelection.tab : initialTab);
   const activeVariant = variants.find((variant) => variant.id === activeTab && !variant.disabled) || variants[0];

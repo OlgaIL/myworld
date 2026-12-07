@@ -118,7 +118,7 @@ export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPh
   const uploadFooterMessage=progress?.documentId===doc.id?"":upload.uploadMessage;
   const blocked=busy||upload.uploading||!doc.availableActions.delete;
   const blockedHint=upload.uploading?"Дождитесь окончания загрузки.":busy?"Дождитесь завершения действия.":uploadView.reason;
-  const singleLayout=rows.length===1&&!uploadView.visible;
+  const singleLayout=uploadView.singlePage;
   const processed=pages.filter(p=>p.status==="processed").length;
   const remainingPages=pages.filter(p=>p.status==="uploaded");
   const balance=processingBalance(user);
@@ -189,7 +189,7 @@ export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPh
   }
   const appendButton=<span className="document-upload-disabled" title={blockedHint||undefined}><button className="document-page__back multipage-preview__layered" disabled={blocked||!doc.availableActions.append} aria-describedby={blockedHint?"document-upload-blocked":undefined} onClick={()=>open("append")}>+ Добавить страницы</button></span>;
   const fab=<button className="fab-upload" disabled={blocked||!doc.availableActions.append} aria-label="Добавить страницы" aria-describedby={blockedHint?"document-upload-blocked":undefined} title={blockedHint||"Добавить страницы"} onClick={()=>open("append")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>;
-  const useFallback=pages.length===1&&pages[0].status!=="uploaded"&&!name.startsWith("d-")&&fallback&&!processingMessage(pages[0]);
+  const useFallback=singleLayout&&!uploadView.visible&&pages[0].status!=="uploaded"&&!name.startsWith("d-")&&fallback&&!processingMessage(pages[0]);
   const content=singleLayout?(useFallback?cloneElement(fallback,{metaActions:appendButton}):<GroupPage page={pages[0]} user={user} blocked={blocked} embedded={false} onBack={onBack} onOpenImage={onOpenImage} reload={reload}
     onReport={onReport} onTab={onTab} tab={tabs[pages[0].filename]} initialTab={initialTextTab} autoRestoreTables={autoRestoreTables} metaActions={appendButton} onReplace={page=>open("replace",{page})} processingMessage={processingMessage(pages[0])}/>):
     <main className="document-page"><button className="document-page__back" onClick={onBack}>Назад к списку</button>

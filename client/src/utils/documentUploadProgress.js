@@ -29,6 +29,7 @@ export function documentUploadView(doc, pages = [], session = null) {
       uploadPhase: item.phase || (item.state==="error"?"failed":active ? "queued" : "not_started"), uploadMessage: item.message });
   }
   const expected = rows.length;
+  const singlePage = expected === 1 && !rows[0].placeholder;
   const uploaded = rows.filter(p => !p.placeholder || Boolean(p.filename)).length;
   const processed = rows.filter(p => completeStatuses.has(p.status)).length;
   const processing = rows.filter(p => p.status === "processing" || ["preparing", "uploading", "processing"].includes(p.uploadPhase) && p.placeholder && local?.active).length;
@@ -38,7 +39,7 @@ export function documentUploadView(doc, pages = [], session = null) {
   const reason = active ? "Дождитесь окончания загрузки."
     : doc.activity?.processing ? "Дождитесь окончания обработки."
     : doc.activity?.reviewing ? "Дождитесь завершения проверки заявки." : "";
-  return { rows, expected, uploaded, processed, processing, waiting, errors, notUploaded, active, reason,
+  return { rows, expected, singlePage, uploaded, processed, processing, waiting, errors, notUploaded, active, reason,
     updatedAt: local?.active ? local.updatedAt : null,
     visible: Boolean(manifest && (active || rows.some(p => p.placeholder) || local)) || errors>0 || Boolean(doc.activity?.processing) };
 }
