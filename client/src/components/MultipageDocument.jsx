@@ -25,10 +25,13 @@ export function CopyAllButton({disabled,label="Скопировать всё",co
 function GroupPage({page,user,embedded,onOpenImage,onBack,reload,onReport,tab,onTab,initialTab,autoRestoreTables,onReplace,metaActions,processingMessage,sideFooter,blocked=false}) {
   const {copiedMap,copyText}=useCopyFeedback();
   const improvement=useImprovementRequest(page.filename,true);
-  const [requestOpen,setRequestOpen]=useState(false),[working,setWorking]=useState(false),[error,setError]=useState("");
+  const [requestOpen,setRequestOpen]=useState(false),[activity,setActivity]=useState(null),[error,setError]=useState("");
+  const working=Boolean(activity);
   const report=useCallback(variant=>onReport(page.filename,variant),[onReport,page.filename]);
   const changeTab=useCallback(value=>onTab(page.filename,value),[onTab,page.filename]);
-  async function act(action){if(working)return;setWorking(true);setError("");try{await action();await reload();}catch(e){setError(api.documentErrorMessage(e));}finally{setWorking(false);}}
+  async function act(action, phase="preparing"){if(working)return;setActivity(phase);setError("");try{await action();await reload();}catch(e){setError(api.documentErrorMessage(e));}finally{setActivity(null);}}
+  const retryPageProcessing=()=>act(()=>processPhoto(page.filename),"processing");
+  const previewPhase=processingMessage||page.status==="processing"?"processing":activity;
   const noText=Boolean(processingMessage)||["error","no_text","uploaded","processing"].includes(page.status)&&!(page.cleanText||page.text||"").trim();
   const saved=page.status==="uploaded";
   const waitingForCredits=saved&&processingBalance(user)===0;
@@ -40,19 +43,19 @@ function GroupPage({page,user,embedded,onOpenImage,onBack,reload,onReport,tab,on
     {page.uploadMessage&&<p className="document-improvement__error">{page.uploadMessage}</p>}
     {["error","no_text"].includes(page.status)&&<p>Обработка не списана.</p>}
     {error&&<p className="document-improvement__error" role="alert">{error}</p>}
-    <div className="multipage-preview__actions">{waitingForCredits?<Link className="processing-package-button" to="/packages">Пополнить пакет</Link>:(page.status==="error"||saved)&&<button className="document-improvement__button" disabled={working||blocked||user.processingAllowed===false} onClick={()=>act(()=>processPhoto(page.filename))}>{working?"Обрабатываем…":saved?"Обработать фото":"Повторить обработку"}</button>}
+    <div className="multipage-preview__actions">{waitingForCredits?<Link className="processing-package-button" to="/packages">Пополнить пакет</Link>:(page.status==="error"||saved)&&<button className="document-improvement__button" disabled={working||blocked||user.processingAllowed===false} onClick={retryPageProcessing}>{working?"Обрабатываем…":saved?"Обработать фото":"Повторить обработку"}</button>}
       {["error","no_text"].includes(page.status)&&<button className="document-page__back" disabled={working||blocked} onClick={()=>onReplace(page)}>Заменить фото</button>}</div></section>:undefined;
   return <><DocumentPage photo={{...page,name:page.filename,url:page.url||getPhotoUrl(page.filename)}} info={info} embedded={embedded} metaActions={metaActions} sideFooter={sideFooter}
-    previewBusy={Boolean(processingMessage)||page.status==="processing"||working}
+    previewPhase={previewPhase}
     onBack={onBack} onOpenImage={onOpenImage} copiedMap={copiedMap} onCopy={copyText} isAuthenticated
     packageRemaining={Number(user.packageRemaining||0)} giftRemaining={Number(user.giftRemaining||0)} tableTrialAvailable={Boolean(user.tableTrialAvailable)}
     improvementRequest={improvement.request} improvementRequestLoading={improvement.loading} improvementRequestError={improvement.error}
-    onRequestImprovement={()=>setRequestOpen(true)} onRetryProcessing={()=>act(()=>processPhoto(page.filename))} retryProcessing={working} retryProcessingError={error}
+    onRequestImprovement={()=>setRequestOpen(true)} onRetryProcessing={retryPageProcessing} retryProcessing={working} retryProcessingError={error}
     onToggleCorrection={correction=>act(()=>setPhotoCorrectionApplied(page.filename,correction.id,!correction.applied))}
     updatingCorrectionId={working?"pending":""} correctionError={error} onTableReady={reload}
     activeTextTab={tab} onTextTabChange={changeTab} onTextVariantReady={report} textOverride={textOverride}
     initialTextTab={initialTab} autoRestoreTables={autoRestoreTables} />
-    {!noText&&["error","no_text"].includes(page.status)&&<div className="multipage-preview__actions"><span>Обработка не списана.</span>{page.status==="error"&&<button className="document-improvement__button" disabled={working||blocked} onClick={()=>act(()=>processPhoto(page.filename))}>Повторить обработку</button>}<button className="document-page__back" disabled={working||blocked} onClick={()=>onReplace(page)}>Заменить фото</button></div>}
+    {!noText&&["error","no_text"].includes(page.status)&&<div className="multipage-preview__actions"><span>Обработка не списана.</span>{page.status==="error"&&<button className="document-improvement__button" disabled={working||blocked} onClick={retryPageProcessing}>Повторить обработку</button>}<button className="document-page__back" disabled={working||blocked} onClick={()=>onReplace(page)}>Заменить фото</button></div>}
     {requestOpen&&<ImprovementRequestModal submitting={improvement.submitting} error={improvement.error} onClose={()=>setRequestOpen(false)}
       onSubmit={async body=>{try{await improvement.submitRequest(body);setRequestOpen(false);await reload();}catch{/* Existing modal shows the error. */}}} />}
   </>;

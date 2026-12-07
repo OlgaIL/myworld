@@ -1,6 +1,6 @@
 import UploadZone from "./UploadZone";
 
-function CabinetEmptyState({ uploading, uploadAllowed, onUpload, uploadAreaRef }) {
+function CabinetEmptyState({ uploading, uploadMessage, onUpload, uploadAreaRef }) {
   return (
     <section className="cabinet-empty-state" ref={uploadAreaRef}>
       <UploadZone
@@ -8,8 +8,9 @@ function CabinetEmptyState({ uploading, uploadAllowed, onUpload, uploadAreaRef }
         actionLabel="Выбрать файлы"
         description={<>Распознаем текст с конспектов, заметок и документов.<br />Страницы одного документа или отдельные документы. 1 фото — 1 обработка.</>}
         formatsLabel="JPEG, PNG, WebP, HEIC/HEIF, PDF до 10 МБ"
+        statusMessage={uploadMessage}
         uploading={uploading}
-        disabled={uploading || !uploadAllowed}
+        disabled={uploading}
         onUpload={onUpload}
       />
     </section>

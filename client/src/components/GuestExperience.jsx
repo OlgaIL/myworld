@@ -65,6 +65,7 @@ function GuestExperience({
   const {
     uploading,
     uploadMessage,
+    uploadPreviewFile,
     error,
     replacingDocumentId,
     openUpload,
@@ -161,6 +162,7 @@ function GuestExperience({
           loading={loading}
           uploading={uploading}
           uploadMessage={uploadMessage}
+          uploadPreviewFile={uploadPreviewFile}
           error={error}
           replacingDocumentId={replacingDocumentId}
           scrollTargetDocumentId={scrollTargetDocumentId}

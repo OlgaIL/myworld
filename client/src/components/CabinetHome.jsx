@@ -5,6 +5,7 @@ import CabinetEmptyState from "./CabinetEmptyState";
 import Gallery from "./Gallery";
 import ProcessingPackageOffer from "./ProcessingPackageOffer";
 import BatchUploadHint from "./BatchUploadHint";
+import UploadActionIcon from "./UploadActionIcon";
 import "./CabinetHome.css";
 
 function PlusIcon() {
@@ -28,6 +29,7 @@ function CabinetHome({
   isFiltered,
   improvementRequestsByDocumentId,
   uploadMessage,
+  uploadPhase,
   uploading,
   reloadUser,
   searchQuery,
@@ -75,6 +77,10 @@ function CabinetHome({
   onSelectTag
 }) {
   const uploadAreaRef = useRef(null);
+  const isRecognizing = uploadPhase === "processing";
+  const isPreparing = !uploadPhase || uploadPhase === "preparing";
+  const uploadLabel = isPreparing ? "Подготавливаем файлы…"
+    : uploadPhase === "stored" ? "Проверяем загрузку…" : "Файлы загружаются…";
   const preparationStatus = uploading && !pendingPhotos.length && uploadMessage
     ? <p className="cabinet-upload-status" role="status">{uploadMessage}</p>
     : null;
@@ -83,16 +89,23 @@ function CabinetHome({
   }, [batchUploadIntent, photosCount]);
   return (
     <>
-      {photosCount > 0 && (
+      {(photosCount > 0 || pendingPhotos.length > 0) && (
         <section className="upload-panel upload-panel--cabinet" aria-label="Загрузка фотографий и PDF">
           <div className="cabinet-upload-controls" ref={uploadAreaRef}>
             <button
-              className="guest-upload-button"
+              className="primary-upload-action"
               type="button"
               onClick={onRequestUpload}
               disabled={uploading}
             >
-              Загрузить фото или PDF
+              {uploading ? (
+                <>
+                  {!isRecognizing && <span className="gallery__upload-spinner upload-status-spinner" aria-hidden="true" />}
+                  {uploadLabel}
+                </>
+              ) : (
+                <><UploadActionIcon />Загрузить фото или PDF</>
+              )}
             </button>
             {preparationStatus}
             <BatchUploadHint user={user} />
@@ -172,12 +185,11 @@ function CabinetHome({
         <>
           <CabinetEmptyState
             uploadAreaRef={uploadAreaRef}
-            uploading={uploading && !preparationStatus}
-            uploadAllowed={!preparationStatus}
+            uploading={uploading}
+            uploadMessage={uploadMessage}
             onUpload={onRequestUpload}
           />
           <div className="cabinet-empty-state__meta">
-            {preparationStatus}
             <p className="guest-hero__counter upload-panel__counter">
               Документов в архиве: {recordsUsed}
             </p>

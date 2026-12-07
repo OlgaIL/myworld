@@ -17,6 +17,7 @@ import { processPhoto, setPhotoCorrectionApplied } from "../services/api";
 import { clearPendingGuestResult, getPendingGuestResult } from "../utils/guestResultHandoff";
 import { clearPendingImprovementDocument, getPendingImprovementDocument } from "../utils/improvementRequestHandoff";
 import { getPendingTableRestore, hasTableIntent } from "../utils/tableFlow";
+import { uploadPageLabel } from "../utils/documentUploadProgress";
 
 const DocumentPage = lazy(() => import("../components/DocumentPage"));
 const MultipageDocument = lazy(() => import("../components/MultipageDocument"));
@@ -67,6 +68,15 @@ export default function CabinetExperience({
     pendingPhotos,
     handleUpload
   } = documentUpload;
+  const uploadPhases = new Map(documentUpload.session?.items.map(item => [item.name, item.phase]));
+  const archivePendingPhotos = documentUpload.session?.mode !== "separate" && documentUpload.session?.documentId
+    ? []
+    : pendingPhotos.map(photo => {
+      const uploadPhase = uploadPhases.get(photo.name);
+      const uploadMessage = ["preparing", "queued", "failed", "interrupted"].includes(uploadPhase)
+        ? uploadPageLabel({ uploadPhase }) : photo.uploadMessage;
+      return { ...photo, uploadPhase, uploadMessage };
+    });
   const archivePhotos = useMemo(() => archiveDocumentPhotos(documents, photos, documentUpload.session, user),
     [documents, photos, documentUpload.session, user]);
   const photosCount = archivePhotos.length;
@@ -329,13 +339,14 @@ export default function CabinetExperience({
           user={user}
           recordsUsed={photosCount}
           photosCount={photosCount}
-          pendingPhotos={documentUpload.session?.mode!=="separate"&&documentUpload.session?.documentId?[]:pendingPhotos}
+          pendingPhotos={archivePendingPhotos}
           filteredPhotos={filteredPhotos}
           selectionPhotos={selectionPhotos}
           selectionScopeKey={selectionScopeKey}
           isFiltered={isFiltered}
           improvementRequestsByDocumentId={improvementRequestsByDocumentId}
           uploadMessage={cabinetUploadMessage}
+          uploadPhase={documentUpload.activeUpload?.phase}
           uploading={cabinetUploading}
           reloadUser={reloadUser}
           searchQuery={searchQuery}

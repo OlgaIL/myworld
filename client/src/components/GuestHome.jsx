@@ -28,6 +28,7 @@ function GuestHome({
   uploading,
   uploadDisabled = false,
   uploadMessage,
+  uploadPreviewFile,
   error,
   replacingDocumentId,
   scrollTargetDocumentId,
@@ -86,6 +87,7 @@ function GuestHome({
             actionLabel="Выбрать фото"
             footnote={documentLimit == null ? "Обработка без регистрации" : `До ${documentLimit} обработок без регистрации`}
             statusMessage={uploadMessage}
+            previewFile={uploadPreviewFile}
             uploading={uploading}
             disabled={uploading || uploadDisabled}
             onUpload={onUpload}

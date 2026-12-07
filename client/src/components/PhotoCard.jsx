@@ -4,6 +4,7 @@ import { getAiUnavailableMessage, getPhotoStatusMeta, NO_PROCESSING_CREDITS_MESS
 import { getImprovementRequestStatusMeta } from "../constants/improvementRequestStatuses";
 import HourglassIcon from "./HourglassIcon";
 import { DocumentUploadProgress } from "./DocumentUploadProgress";
+import UploadPreviewActivity from "./UploadPreviewActivity";
 
 function CloseIcon() {
   return (
@@ -71,6 +72,11 @@ function PhotoCard({
   const createdAtLabel = formatCreatedAt(info?.createdAt);
   const readableText = info?.cleanText || info?.text || "";
   const isPendingUpload = Boolean(photo.isPendingUpload);
+  const coverPage = photo.uploadView?.rows.find(page => page.filename === photo.coverName);
+  const coverProcessing = coverPage?.status === "processing" || (!photo.uploadView && info?.status === "processing");
+  const previewPhase = isPendingUpload ? (photo.uploadPhase ?? "uploading")
+    : coverProcessing ? "processing" : coverPage?.uploadPhase;
+  const showPreviewZoom = !isPendingUpload && !photo.uploadView?.active && !photo.uploadView?.processing;
   const hasReadableText = Boolean(readableText.trim());
   const canOpenDocument = !isPendingUpload && Boolean(info) && (hasReadableText || Boolean(photo.documentId));
   const busyReason = photo.uploadView?.reason || "";
@@ -261,11 +267,8 @@ function PhotoCard({
             className="gallery__image"
             alt=""
           />
-          {isPendingUpload || photo.uploadView?.active || photo.uploadView?.processing > 0 ? (
-            <div className="gallery__upload-overlay">
-              <div className="gallery__upload-spinner" aria-hidden="true" />
-            </div>
-          ) : (
+          <UploadPreviewActivity phase={previewPhase} hasPhoto={Boolean(photo.url)} />
+          {showPreviewZoom && (
             <button
               type="button"
               className="gallery__preview-overlay"
@@ -293,6 +296,7 @@ function arePhotoCardPropsEqual(prev, next) {
     prev.photo?.name === next.photo?.name &&
     prev.photo?.url === next.photo?.url &&
     prev.photo?.isPendingUpload === next.photo?.isPendingUpload &&
+    prev.photo?.uploadPhase === next.photo?.uploadPhase &&
     prev.photo?.uploadView === next.photo?.uploadView &&
     prev.photo?.waitingForCredits === next.photo?.waitingForCredits &&
     prev.pageCount === next.pageCount &&

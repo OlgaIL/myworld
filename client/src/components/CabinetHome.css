@@ -31,3 +31,16 @@
   .cabinet-archive > .archive-delete-message,
   .cabinet-archive > .archive-delete-error { margin-left: 0; margin-right: 0; }
 }
+
+@media (max-width: 320px) {
+  .cabinet-upload-controls > .primary-upload-action {
+    width: 100%;
+  }
+}
+
+@media (min-width: 721px) {
+  .cabinet-upload-controls > .primary-upload-action {
+    width: 320px;
+    min-height: 48px;
+  }
+}
