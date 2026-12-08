@@ -1,4 +1,5 @@
 import { query, withTransaction } from "../db/index.js";
+import { getTableAccess } from "../config/tableLimits.js";
 
 export async function upsertGoogleUser({ googleId, email, displayName, avatarUrl }) {
   const result = await query(
@@ -471,6 +472,7 @@ export function mapUserForSession(user) {
     return null;
   }
 
+  const { trialRemaining } = getTableAccess(user);
   return {
     id: user.id,
     googleId: user.google_id,
@@ -486,7 +488,8 @@ export function mapUserForSession(user) {
     processingEnabled: Boolean(user.processing_enabled),
     processingQuota: Number(user.processing_quota || 0),
     processingUsed: Number(user.processing_used || 0),
-    tableTrialAvailable: !user.table_trial_used_at,
+    tableTrialAvailable: trialRemaining > 0,
+    tableTrialRemaining: trialRemaining,
     freeProcessingLimit: Number(user.free_processing_limit || 0),
     giftProcessingQuota: Number(user.gift_processing_quota || 0),
     giftProcessingUsed: Number(user.gift_processing_used || 0),

@@ -88,6 +88,7 @@ function DocumentPage({
   packageRemaining = 0,
   giftRemaining = 0,
   tableTrialAvailable = false,
+  tableTrialRemaining,
   onTableReady,
   initialTextTab,
   autoRestoreTables = false,
@@ -186,6 +187,7 @@ function DocumentPage({
             packageRemaining={packageRemaining}
             giftRemaining={giftRemaining}
             tableTrialAvailable={tableTrialAvailable}
+            tableTrialRemaining={tableTrialRemaining}
             onTableReady={onTableReady}
             initialTab={initialTextTab}
             activeTab={activeTextTab}

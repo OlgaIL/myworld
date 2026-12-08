@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { reserveTableAttempt, finishTableAttempt } from "../services/tableAttemptService.js";
+import { getTableAccess } from "../config/tableLimits.js";
 import { getPool, query } from "../db/index.js";
 import multer from "multer";
 import fs from "fs";
@@ -255,12 +256,12 @@ router.post("/api/photos/:id/tables", requireAuthenticatedUser, withAccountOpera
     userLocked = Boolean(userLock.rows[0]?.locked);
     if (!userLocked) return res.status(409).json({ error: "TABLE_BUSY" });
     const userResult = await client.query(
-      "select processing_quota, processing_used, gift_processing_quota, gift_processing_used, table_trial_used_at from users where id = $1", [req.user.id]
+      `select processing_quota, processing_used, gift_processing_quota, gift_processing_used,
+        table_trial_used_at, table_trial_successes from users where id = $1`, [req.user.id]
     );
     const user = userResult.rows[0];
-    const hasPackage = user && Number(user.processing_quota) > Number(user.processing_used);
-    const hasBalance = hasPackage || (user && Number(user.gift_processing_quota) > Number(user.gift_processing_used));
-    if (!user || (automatic ? !hasPackage : !hasBalance && user.table_trial_used_at)) {
+    const tableAccess = getTableAccess(user);
+    if (!user || !tableAccess.allowed) {
       return res.status(403).json({ error: "TABLE_PACKAGE_REQUIRED" });
     }
     const lock = await client.query(
@@ -316,10 +317,11 @@ router.post("/api/photos/:id/tables", requireAuthenticatedUser, withAccountOpera
         await client.query("COMMIT");
         return res.status(404).json({ error: "PHOTO_NOT_FOUND" });
       }
-      if (!hasBalance && result.status === "ready") {
+      if (!tableAccess.packageAvailable && result.status === "ready") {
         await client.query(
-          "update users set table_trial_used_at = now() where id = $1 and table_trial_used_at is null",
-          [req.user.id]
+          `update users set table_trial_successes = $2, table_trial_used_at = coalesce(table_trial_used_at, now())
+            where id = $1`,
+          [req.user.id, tableAccess.trialUsed + 1]
         );
       }
       await client.query("COMMIT");
@@ -659,7 +661,7 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
 
     return res.json({
       status: updatedPhoto.status,
-      autoRestoreTable: photo.status === "uploaded" && access.packageRemaining > 0
+      autoRestoreTable: photo.status === "uploaded" && getTableAccess(currentUser).allowed
         && Boolean(ocrLayout?.textAnnotations?.length > 1 && isTableSuspected(updatedPhoto, ocrLayout)),
       title: updatedPhoto.title,
       displayTitle: updatedPhoto.display_title || updatedPhoto.title || "Запись",

@@ -56,6 +56,7 @@ test("tables route: free failed attempt preserves trial, used trial locks, packa
       closeDatabaseConnection = db.closeDatabaseConnection;
       closeAccountOperationLocks = (await import("../services/accountOperationLocks.js")).closeAccountOperationLocks;
       const app = express();
+      app.use(express.json());
       app.use((req, _res, next) => {
         const id = Number(req.headers["x-test-user"]);
         if (id) req.user = { id };
@@ -86,19 +87,37 @@ test("tables route: free failed attempt preserves trial, used trial locks, packa
         { description: "Таблица", boundingPoly: { vertices: [{ x: 1, y: 1 }, { x: 10, y: 10 }] } }] }, Buffer.from("synthetic-image"), "Таблица 1");
       await schemaDb.query("insert into document_ocr_layouts (photo_id, artifact) values ($1, $2::jsonb)", [photo.id, JSON.stringify(layout)]);
       const endpoint = `http://127.0.0.1:${appServer.address().port}/api/photos/synthetic-table.jpg/tables`;
+      // Ownership is now a photo + container invariant. Move this synthetic
+      // fixture atomically; a lone photos.user_id update must no longer commit.
+      const setFixtureOwner = async (ownerId) => {
+        await schemaDb.query("begin");
+        try {
+          await schemaDb.query(`update documents set user_id = $2 where id =
+            (select document_id from document_pages where photo_id = $1)`, [photo.id, ownerId]);
+          await schemaDb.query("update document_pages set user_id = $2 where photo_id = $1", [photo.id, ownerId]);
+          await schemaDb.query("update photos set user_id = $2 where id = $1", [photo.id, ownerId]);
+          await schemaDb.query("commit");
+        } catch (error) { await schemaDb.query("rollback"); throw error; }
+      };
       assert.equal((await fetch(endpoint, { method: "POST" })).status, 401);
       assert.equal((await fetch(endpoint, { method: "POST", headers: { "x-test-user": other.id } })).status, 404);
-      await schemaDb.query("update photos set user_id = $1 where id = $2", [other.id, photo.id]);
-      const freeAttempt = await fetch(endpoint, { method: "POST", headers: { "x-test-user": other.id } });
+      await setFixtureOwner(other.id);
+      const autoRequest = (ownerId) => ({
+        method: "POST", headers: { "x-test-user": ownerId, "content-type": "application/json" },
+        body: JSON.stringify({ automatic: true })
+      });
+      const freeAttempt = await fetch(endpoint, autoRequest(other.id));
       assert.equal(freeAttempt.status, 200);
       assert.equal((await freeAttempt.json()).tableErrorCode, "TABLE_PROVIDER_UNAVAILABLE");
       assert.equal((await schemaDb.query("select table_trial_used_at from users where id = $1", [other.id])).rows[0].table_trial_used_at, null);
       await schemaDb.query("update users set table_trial_used_at = now() where id = $1", [other.id]);
+      assert.equal(mapUserForSession((await schemaDb.query("select * from users where id = $1", [other.id])).rows[0]).tableTrialRemaining, 2);
+      await schemaDb.query("update users set table_trial_successes = 3 where id = $1", [other.id]);
       assert.equal(mapUserForSession((await schemaDb.query("select * from users where id = $1", [other.id])).rows[0]).tableTrialAvailable, false);
       const locked = await fetch(endpoint, { method: "POST", headers: { "x-test-user": other.id } });
       assert.equal(locked.status, 403);
       assert.equal((await locked.json()).error, "TABLE_PACKAGE_REQUIRED");
-      await schemaDb.query("update photos set user_id = $1 where id = $2", [user.id, photo.id]);
+      await setFixtureOwner(user.id);
       const countersBefore = (await schemaDb.query(
         "select processing_used, records_processed_total from users where id = $1", [user.id]
       )).rows[0];
@@ -213,6 +232,39 @@ test("tables route: free failed attempt preserves trial, used trial locks, packa
         }
         assert.equal(providerCalls, before + 2);
       }
+      // Three successful documents share one trial counter. A saved result is
+      // free to reopen, and adding a gift unlocks the next automatic attempt.
+      const trialUser = (await schemaDb.query(
+        "insert into users (google_id, email, display_name) values ('trial', 'trial@example.test', 'Trial') returning id"
+      )).rows[0];
+      const trialCount = async () => (await schemaDb.query(
+        "select table_trial_successes from users where id = $1", [trialUser.id]
+      )).rows[0].table_trial_successes;
+      providerContent = JSON.stringify({ tables: [validTable] });
+      for (let index = 1; index <= 4; index++) {
+        const filename = `trial-${index}.jpg`;
+        const fresh = (await schemaDb.query(`insert into photos
+          (user_id, filename, storage_path, status, has_table, ocr_text, mime_type)
+          values ($1,$2,$3,'processed',true,$4,'image/jpeg') returning id`,
+        [trialUser.id, filename, syntheticImage, gridLayout.text])).rows[0];
+        await schemaDb.query("insert into document_ocr_layouts (photo_id, artifact) values ($1,$2::jsonb)", [fresh.id, JSON.stringify(gridLayout)]);
+        const url = `http://127.0.0.1:${appServer.address().port}/api/photos/${filename}/tables`;
+        if (index === 4) {
+          const before = providerCalls;
+          const denied = await fetch(url, autoRequest(trialUser.id));
+          assert.equal(denied.status, 403);
+          assert.equal((await denied.json()).error, "TABLE_PACKAGE_REQUIRED");
+          assert.equal(providerCalls, before);
+          await schemaDb.query("update users set gift_processing_quota = 1 where id = $1", [trialUser.id]);
+        }
+        const result = await fetch(url, autoRequest(trialUser.id));
+        assert.equal(result.status, 200);
+        assert.equal((await result.json()).tableStatus, "ready");
+        const again = await fetch(url, autoRequest(trialUser.id));
+        assert.equal((await again.json()).tableAttempts, 1);
+        assert.equal(await trialCount(), Math.min(index, 3));
+      }
+
       // Real image grid -> page inventory -> two isolated tables, all within one
       // user attempt. Only the local synthetic HTTP provider is reachable.
       process.env.TABLE_PAGE_INVENTORY_ENABLED="true";

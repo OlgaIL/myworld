@@ -48,7 +48,7 @@ function GroupPage({page,user,embedded,onOpenImage,onBack,reload,onReport,tab,on
   return <><DocumentPage photo={{...page,name:page.filename,url:page.url||getPhotoUrl(page.filename)}} info={info} embedded={embedded} metaActions={metaActions} sideFooter={sideFooter}
     previewPhase={previewPhase}
     onBack={onBack} onOpenImage={onOpenImage} copiedMap={copiedMap} onCopy={copyText} isAuthenticated
-    packageRemaining={Number(user.packageRemaining||0)} giftRemaining={Number(user.giftRemaining||0)} tableTrialAvailable={Boolean(user.tableTrialAvailable)}
+    packageRemaining={Number(user.packageRemaining||0)} giftRemaining={Number(user.giftRemaining||0)} tableTrialAvailable={Boolean(user.tableTrialAvailable)} tableTrialRemaining={user.tableTrialRemaining}
     improvementRequest={improvement.request} improvementRequestLoading={improvement.loading} improvementRequestError={improvement.error}
     onRequestImprovement={()=>setRequestOpen(true)} onRetryProcessing={retryPageProcessing} retryProcessing={working} retryProcessingError={error}
     onToggleCorrection={correction=>act(()=>setPhotoCorrectionApplied(page.filename,correction.id,!correction.applied))}

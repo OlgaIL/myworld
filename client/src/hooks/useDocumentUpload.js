@@ -51,7 +51,7 @@ export function useDocumentUpload({user,reloadPhotos,reloadUser,batchContext,onD
     activeTable.current = restoreDocumentTables(filename, { automatic: true }).catch(() => {
       // The processed text remains available, with retries in Tables.
     }).then(async () => {
-      await Promise.allSettled([reloadPhotos()]);
+      await Promise.allSettled([reloadPhotos(), reloadUser()]);
       setAutoTables(current => {
         const pending = new Set(current.pending);
         pending.delete(filename);

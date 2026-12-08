@@ -160,9 +160,9 @@ test("a gift is not a paid-account deletion lock; paid records stay protected", 
   assert.equal((await getAccountDeletionEligibility(row.id, null, options)).reason, "ACCOUNT_HAS_PAYMENTS");
 });
 
-test("gift balance unlocks tables after the trial, without invoking a model or spending processing", async () => {
+test("gift balance unlocks automatic tables after the trial, without invoking a model or spending processing", async () => {
   const row = await user({ quota: 0, used: 0 });
-  await query("update users set table_trial_used_at = now() where id=$1", [row.id]);
+  await query("update users set table_trial_successes = 3, table_trial_used_at = now() where id=$1", [row.id]);
   await gift(row.id, 1);
   const photo = (await query(`insert into photos(user_id,filename,storage_path,status,has_table)
     values ($1,$2,'synthetic-no-file','processed',true) returning id,filename`, [row.id, crypto.randomUUID() + '.jpg'])).rows[0];
@@ -170,12 +170,15 @@ test("gift balance unlocks tables after the trial, without invoking a model or s
   try {
     // Hold the next-stage photo lock so an allowed request stops before any LLM call.
     await lock.query("select pg_advisory_lock($1::int,hashtext($2))", [763654, String(photo.id)]);
-    const response = await fetch(`${base}/api/photos/${photo.filename}/tables`, { method: "POST", headers: { "X-Test-User": String(row.id) } });
+    const request = { method: "POST",
+      headers: { "X-Test-User": String(row.id), "Content-Type": "application/json" },
+      body: JSON.stringify({ automatic: true }) };
+    const response = await fetch(`${base}/api/photos/${photo.filename}/tables`, request);
     assert.equal(response.status, 409);
     assert.equal((await response.json()).error, "TABLE_BUSY");
     assert.equal((await read(row.id)).gift_processing_used, 0);
     await incrementUserRecordsProcessedTotal(row.id);
-    const exhausted = await fetch(`${base}/api/photos/${photo.filename}/tables`, { method: "POST", headers: { "X-Test-User": String(row.id) } });
+    const exhausted = await fetch(`${base}/api/photos/${photo.filename}/tables`, request);
     assert.equal(exhausted.status, 403);
     assert.equal((await exhausted.json()).error, "TABLE_PACKAGE_REQUIRED");
   } finally {

@@ -322,6 +322,7 @@ export default function CabinetExperience({
               packageRemaining={Number(user.packageRemaining || 0)}
               giftRemaining={Number(user.giftRemaining || 0)}
               tableTrialAvailable={Boolean(user.tableTrialAvailable)}
+              tableTrialRemaining={user.tableTrialRemaining}
               onTableReady={() => Promise.all([reloadPhotos(), reloadUser()])}
               initialTextTab={tableIntent ? "tables" : undefined}
               autoTablePending={documentUpload.autoTables.pending.has(documentName)}

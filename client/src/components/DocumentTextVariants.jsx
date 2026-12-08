@@ -9,6 +9,7 @@ import { getTableAttemptState, tableFailureMessage } from "../utils/tableAttempt
 import { getTableHeaderRows } from "../utils/tableHeaders.js";
 import { canAutoRestoreTables, consumePendingTableRestore } from "../utils/tableFlow.js";
 import { getDocumentTables, restoreDocumentTables } from "../services/api.js";
+import { TABLE_TRIAL_LIMIT } from "../../../shared/tableLimits.mjs";
 import {
   COPY_GUIDE_USED_EVENT,
   hasUsedCopyButton,
@@ -17,6 +18,8 @@ import {
 import AuthProviderButtons from "./AuthProviderButtons";
 import "./DocumentTextVariants.css";
 const defaultTableApi = { get: getDocumentTables, restore: restoreDocumentTables };
+const tableLimitMessage = `Вы использовали все ${TABLE_TRIAL_LIMIT} бесплатные сборки таблиц.`;
+const tablePackageMessage = "Чтобы собирать новые таблицы, пополните пакет обработок.";
 
 function TableLoginPrompt({ authProviders, onProviderLogin }) {
   const [showProviders, setShowProviders] = useState(false);
@@ -289,6 +292,7 @@ function DocumentTextVariants({
   packageRemaining = 0,
   giftRemaining = 0,
   tableTrialAvailable = false,
+  tableTrialRemaining,
   onTableReady,
   initialTab,
   activeTab: controlledTab,
@@ -359,7 +363,8 @@ function DocumentTextVariants({
     tableStatus: currentTableInfo?.tableStatus, tableContent
   });
   const tableLocked = !isAuthenticated || (currentTableInfo?.tableStatus !== "ready"
-    && Number(packageRemaining) + Number(giftRemaining) <= 0 && !tableTrialAvailable);
+    && Number(packageRemaining) + Number(giftRemaining) <= 0
+    && !(tableTrialRemaining === undefined ? tableTrialAvailable : tableTrialRemaining > 0));
   const tablePending = isAuthenticated && (autoTablePending || tablePendingDocumentId === documentId)
     && currentTableInfo?.tableStatus !== "ready";
   const variants = [
@@ -437,7 +442,7 @@ function DocumentTextVariants({
       const message = code === "TABLE_BUSY"
         ? "Таблица уже обрабатывается. Повторите через минуту."
         : code === "TABLE_PACKAGE_REQUIRED"
-          ? "В пакете больше нет доступных обработок."
+          ? `${tableLimitMessage} ${tablePackageMessage}`
           : "Не удалось восстановить таблицу. Попробуйте позже.";
       setTableRequestError({ documentId, message });
     } finally {
@@ -479,17 +484,17 @@ function DocumentTextVariants({
               role="tab"
               aria-selected={activeVariant.id === variant.id}
               disabled={variant.disabled}
-              aria-label={variant.disabled ? undefined : variant.tables && tablePending ? "Таблицы — собираем" : variant.tables && !isAuthenticated ? "Таблицы — восстановить после входа" : variant.tables && tableAttempts.failed ? "Таблицы — не получилось" : variant.tables && currentTableInfo?.tableStatus !== "ready"
+              aria-label={variant.disabled ? undefined : variant.tables && tablePending ? "Таблицы — собираем" : variant.tables && !isAuthenticated ? "Таблицы — восстановить после входа" : variant.tables && variant.locked ? "Таблицы — нужен пакет обработок" : variant.tables && tableAttempts.failed ? "Таблицы — не получилось" : variant.tables && currentTableInfo?.tableStatus !== "ready"
                 ? "Таблицы не собраны. Собрать?" : undefined}
-              title={variant.disabled ? "Сначала повторите обработку документа." : variant.tables && tablePending ? "Собираем таблицу…" : variant.tables && !isAuthenticated ? "Войдите, чтобы восстановить таблицу" : variant.tables && tableAttempts.failed ? "Не получилось собрать таблицы" : variant.tables && currentTableInfo?.tableStatus !== "ready"
+              title={variant.disabled ? "Сначала повторите обработку документа." : variant.tables && tablePending ? "Собираем таблицу…" : variant.tables && !isAuthenticated ? "Войдите, чтобы восстановить таблицу" : variant.tables && variant.locked ? "Пополните пакет обработок" : variant.tables && tableAttempts.failed ? "Не получилось собрать таблицы" : variant.tables && currentTableInfo?.tableStatus !== "ready"
                 ? "Таблицы не собраны. Собрать?" : undefined}
               key={variant.id}
               onClick={() => selectTab(variant.id)}
             >
               {variant.label}
               {variant.tables && tablePending && <span className="gallery__upload-spinner upload-status-spinner" aria-hidden="true" />}
-              {variant.tables && !tablePending && !variant.disabled && tableAttempts.failed && <span className="document-page__table-failed" aria-hidden="true">!</span>}
-              {variant.tables && !tablePending && isAuthenticated && !variant.disabled && !tableAttempts.failed && currentTableInfo?.tableStatus !== "ready" && (
+              {variant.tables && !variant.locked && !tablePending && !variant.disabled && tableAttempts.failed && <span className="document-page__table-failed" aria-hidden="true">!</span>}
+              {variant.tables && isAuthenticated && !tablePending && !variant.disabled && !tableAttempts.failed && currentTableInfo?.tableStatus !== "ready" && (
                 <span className="document-page__table-cue" aria-hidden="true">?</span>
               )}
               {variant.locked && !tablePending && !variant.disabled && <LockIcon />}
@@ -497,7 +502,7 @@ function DocumentTextVariants({
           ))}
         </div>
       )}
-      {tablePending && !activeVariant.tables && tableProgress}
+      {tablePending && !activeVariant.tables && !activeVariant.formatted && tableProgress}
 
       {activeVariant.tables ? (
         <div className="document-page__table-panel">
@@ -532,9 +537,8 @@ function DocumentTextVariants({
           ) : tableLocked ? (
             isAuthenticated ? (
               <div className="document-page__table-message">
-                <LockIcon />
-                <p>Бесплатное восстановление уже использовано. Дальше нужен пакет обработок, включая подарочные.</p>
-                <a href="/account">Посмотреть пакет</a>
+                <p>{tableLimitMessage}<br />{tablePackageMessage}</p>
+                <a className="processing-package-button" href="/packages">Пополнить пакет</a>
               </div>
             ) : (
               <TableLoginPrompt
@@ -559,10 +563,20 @@ function DocumentTextVariants({
                 {tableAttempts.failed ? "Попробовать ещё раз" : "Собрать таблицы"}
               </button>
               {Number(packageRemaining) + Number(giftRemaining) <= 0 && (
-                <small>Одно успешное восстановление бесплатно. Ошибки бесплатное восстановление не расходуют.</small>
+                <small>{tableTrialRemaining === undefined
+                  ? `Первые ${TABLE_TRIAL_LIMIT} успешные сборки бесплатны.`
+                  : `Остаток бесплатных сборок — ${tableTrialRemaining}.`}
+                  <br />Неудачная сборка не расходует лимит.</small>
               )}
             </div>
           )}
+        </div>
+      ) : activeVariant.formatted && isAuthenticated && copyPending ? (
+        <div className="document-page__formatted">
+          <div className="document-page__table-message" role="status">
+            <span className="gallery__upload-spinner upload-status-spinner" aria-hidden="true" />
+            <p>Обработка текста…</p>
+          </div>
         </div>
       ) : activeVariant.formatted ? (
         <div className="document-page__formatted">
