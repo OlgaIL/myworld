@@ -21,10 +21,22 @@ const PackagesPage = lazy(() => import("./pages/PackagesPage"));
 const HandwritingToTextLanding = lazy(() => import("./pages/HandwritingToTextLanding"));
 const PhotoToTextLanding = lazy(() => import("./pages/PhotoToTextLanding"));
 const FeatureLanding = lazy(() => import("./pages/FeatureLanding"));
+const SingleImageLanding = lazy(() => import("./pages/SingleImageLanding"));
 const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
 const RequisitesPage = lazy(() => import("./pages/RequisitesPage"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
 const ArchiveDeletionPreview = import.meta.env.DEV ? lazy(() => import("./pages/ArchiveDeletionPreview")) : null;
+
+function PageLoadingStatus() {
+  return (
+    <div className="page page--centered" role="status">
+      <span className="packages-loading-status page-loading-status">
+        <span className="gallery__upload-spinner upload-status-spinner" aria-hidden="true" />
+        <span>Загружаем страницу…</span>
+      </span>
+    </div>
+  );
+}
 
 export default function AppShell() {
   useDialogViewport();
@@ -39,12 +51,12 @@ export default function AppShell() {
       <DocumentNavigationScroll />
       {!isOcrReview && <><AnalyticsTracker /><InspectletTracker /><PresenceTracker /><CookieNotice /></>}
       <InspectletRouteBoundary><Routes>
-        <Route element={<Suspense fallback={<p role="status">Загрузка…</p>}><Outlet /></Suspense>}>
+        <Route element={<Suspense fallback={<PageLoadingStatus />}><Outlet /></Suspense>}>
           <Route path="/admin-control" element={<AdminPage />} />
           <Route path="/admin-control/ocr-check" element={<OcrReviewPage />} />
         </Route>
         <Route element={
-          <Suspense fallback={<p role="status">Загрузка…</p>}>
+          <Suspense fallback={<PageLoadingStatus />}>
             <PromoNavigationScroll />
             <Outlet />
           </Suspense>
@@ -52,6 +64,8 @@ export default function AppShell() {
           <Route path="/about" element={<AboutPage />} />
           <Route path="/handwriting-to-text" element={<HandwritingToTextLanding />} />
           <Route path="/photo-to-text" element={<PhotoToTextLanding />} />
+          <Route path="/photo-to-word" element={<SingleImageLanding kind="word" />} />
+          <Route path="/screenshot-to-text" element={<SingleImageLanding kind="screenshot" />} />
           <Route path="/batch-photo-to-text" element={<AuthProvider><FeatureLanding kind="batch" /></AuthProvider>} />
           <Route path="/table-from-photo" element={<FeatureLanding kind="tables" />} />
           <Route path="/terms" element={<TermsPage />} />
@@ -64,7 +78,7 @@ export default function AppShell() {
           path="/account"
           element={
             <AuthProvider>
-              <Suspense fallback={<div className="page page--centered" role="status">Загрузка…</div>}>
+              <Suspense fallback={<PageLoadingStatus />}>
                 <AccountPage />
               </Suspense>
             </AuthProvider>
