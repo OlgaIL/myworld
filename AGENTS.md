@@ -7,3 +7,7 @@
 - Never deploy to or test production. Olga performs production deployment and production verification herself.
 - After local verification, always provide Olga with exact deployment, migration, restart, and production-check commands relevant to the change.
 - Keep `docs/ROADMAP.md` current when Olga adds, removes, completes, or reprioritizes project work. Do not mark an item complete without verification.
+
+## Client navigation
+
+- Follow `docs/CLIENT_NAVIGATION.md` when changing public links, archive or document loading, and route-level code splitting.

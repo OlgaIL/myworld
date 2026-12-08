@@ -17,21 +17,59 @@ export function archiveDocumentPhotos(documents,photos,session=null,user=null) {
       status,createdAt:doc.archiveAt,searchText:doc.searchPages?.map(p=>[p.title,p.summary,p.text,p.cleanText,...(p.tags||[])].join(" ")).join(" ")||""};
   });
 }
-export function useDocuments(userId,photos) {
-  const [documents,setDocuments]=useState(null),[error,setError]=useState("");
-  const generation=useRef(0),docsRef=useRef([]);
+// Only reuse the last authenticated archive in this browser document.
+let lastArchive;
+
+function previousArchive(userId) {
+  return lastArchive && lastArchive.userId === userId ? lastArchive.documents : null;
+}
+
+export function useDocuments(userId) {
+  const [documents,setDocuments]=useState(() => previousArchive(userId));
+  const [error,setError]=useState("");
+  const generation=useRef(0),docsRef=useRef(documents || []);
   const readSequence=useRef(0);
   const invalidate=useCallback(()=>{generation.current+=1;},[]);
   const reloadDocuments=useCallback(async()=>{
     if(!userId)return [];
     const current=generation.current;
     const sequence=++readSequence.current;
-    const result=await listDocuments();
-    if(current===generation.current&&sequence===readSequence.current){docsRef.current=result.documents;setDocuments(result.documents);setError("");}
-    return result.documents;
+    try {
+      const { documents: loaded } = await listDocuments();
+      if (current === generation.current && sequence === readSequence.current) {
+        lastArchive = { userId, documents: loaded };
+        docsRef.current = loaded;
+        setDocuments(loaded);
+        setError("");
+      }
+      return loaded;
+    } catch (error) {
+      if (current === generation.current && sequence === readSequence.current && [401, 403].includes(error.response?.status)) {
+        if (lastArchive?.userId === userId) lastArchive = null;
+        docsRef.current = [];
+        setDocuments(null);
+        setError("Не удалось загрузить документы. Обновите страницу.");
+      }
+      throw error;
+    }
   },[userId]);
-  useEffect(()=>{invalidate();docsRef.current=[];setDocuments(null);setError("");return invalidate;},[userId,invalidate]);
-  useEffect(()=>{if(userId)reloadDocuments().catch(()=>setError("Не удалось загрузить документы. Обновите страницу."));},[userId,photos,reloadDocuments]);
+  useEffect(() => {
+    invalidate();
+    const previous = previousArchive(userId);
+    if (lastArchive?.userId !== userId) lastArchive = null;
+    docsRef.current = previous || [];
+    setDocuments(previous);
+    setError("");
+    return invalidate;
+  }, [userId, invalidate]);
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    reloadDocuments().catch(() => {
+      if (active) setError("Не удалось загрузить документы. Обновите страницу.");
+    });
+    return () => { active = false; };
+  }, [userId, reloadDocuments]);
   useEffect(()=>{if(!userId)return;const timer=setInterval(()=>reloadDocuments().catch(()=>{}),10000);return()=>clearInterval(timer);},[userId,reloadDocuments]);
   async function removeDocuments(names,onProgress=()=>{}) {
     const selected=new Set(names),sources=docsRef.current.filter(d=>selected.has(`d-${d.id}`));

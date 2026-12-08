@@ -1,6 +1,7 @@
 import { cloneElement, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import DocumentPage from "./DocumentPage";
+import DocumentPageLoading from "./DocumentPageLoading";
 import DocumentActionDialog from "./DocumentActionDialog";
 import DocumentPageNavigation from "./DocumentPageNavigation";
 import ImprovementRequestModal from "./ImprovementRequestModal";
@@ -62,6 +63,7 @@ function GroupPage({page,user,embedded,onOpenImage,onBack,reload,onReport,tab,on
 }
 
 export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPhotos,reloadUser,upload,fallback,
+  documentReader,documentVersion,
   initialTextTab,autoRestoreTables=false}) {
   const input=useRef(null),inputContext=useRef(null),epoch=useRef(0),pageRoot=useRef(null),lastScrolled=useRef("");
   const {search}=useLocation();
@@ -70,7 +72,8 @@ export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPh
   const tableRevision=upload.autoTables?.revision;
   const readSequence=useRef(0);
   const invalidate=useCallback(()=>{epoch.current+=1;},[]);
-  const [loadedData,setData]=useState(null),[loadError,setLoadError]=useState("");
+  const [loadedData,setData]=useState(() => documentReader?.previous(name, documentVersion) ?? null);
+  const [loadError,setLoadError]=useState("");
   const isDraft=name==="upload";
   const data=isDraft&&upload.session?{document:{id:"upload",archiveAt:new Date().toISOString(),structureVersion:"1",pageLimit:upload.pageLimit,
     availableActions:{delete:false,append:false}},pages:[]}:loadedData;
@@ -80,19 +83,30 @@ export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPh
   const [archive,setArchive]=useState([]),[archiveIds,setArchiveIds]=useState([]);
   const [archiveAddedPages,setArchiveAddedPages]=useState([]);
   const {copiedMap:copyAllMap,copyText}=useCopyFeedback({durationMs:5000});
-  const refresh=useCallback(async()=>{
+  const refresh=useCallback(async(useOpeningRequest = false)=>{
     if(name==="upload")return null;
     const current=epoch.current;
     const sequence=++readSequence.current;
-    const location=name.startsWith("d-")?{documentId:name.slice(2)}:await api.getDocumentLocation(name);
-    const response=await api.getDocument(location.documentId);
-    const next={...response,anchorPageId:response.anchorPageId||location.pageId};
-    if(current===epoch.current&&sequence===readSequence.current){setData(next);setLoadError("");}
-    return next;
-  },[name]);
+    try {
+      const openingRequest = useOpeningRequest ? documentReader?.takeOpeningRequest(name) : undefined;
+      const next = await (openingRequest ?? api.readDocumentForRoute(name));
+      if (current === epoch.current && sequence === readSequence.current) {
+        documentReader?.remember(name, next);
+        setData(next);
+        setLoadError("");
+      }
+      return next;
+    } catch (error) {
+      if (current === epoch.current && sequence === readSequence.current && [401, 403, 404].includes(error.response?.status)) {
+        documentReader?.forget(name);
+        setData(null);
+      }
+      throw error;
+    }
+  },[documentReader,name]);
   useEffect(()=>{
     invalidate();let cancelled=false;
-    refresh().catch(e=>{if(!cancelled)setLoadError(api.documentErrorMessage(e));});
+    refresh(true).catch(e=>{if(!cancelled)setLoadError(api.documentErrorMessage(e));});
     const timer=setInterval(()=>refresh().catch(e=>{if(!cancelled)setLoadError(api.documentErrorMessage(e));}),10000);
     return()=>{cancelled=true;invalidate();clearInterval(timer);};
   },[refresh,invalidate,upload.uploading,progressPageId,progressPhase,tableRevision]);
@@ -111,7 +125,8 @@ export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPh
     const key=`${activeDocumentId}:${progressPendingName||anchor}:${progressPendingName&&pending?"pending":"page"}`;
     if(target&&lastScrolled.current!==key){target.scrollIntoView({block:"start"});lastScrolled.current=key;}
   },[activeDocumentId,anchorPageId,search,progressPageId,progressPendingName,pageIds,upload.session?.items]);
-  if(!data)return <main className="document-page"><button className="document-page__back" onClick={onBack}>Назад к списку</button><p>{isDraft?"Сведения о выбранных фотографиях доступны только во вкладке, где началась загрузка. Проверьте документ в архиве.":loadError||"Загружаем документ…"}</p>{loadError&&<button className="document-page__back" onClick={()=>refresh().catch(e=>setLoadError(api.documentErrorMessage(e)))}>Повторить</button>}</main>;
+  if (!data && !isDraft && !loadError) return <DocumentPageLoading onBack={onBack} />;
+  if(!data)return <main className="document-page"><button className="document-page__back" onClick={onBack}>Назад к списку</button><p>{isDraft?"Сведения о выбранных фотографиях доступны только во вкладке, где началась загрузка. Проверьте документ в архиве.":loadError}</p>{loadError&&<button className="document-page__back" onClick={()=>refresh().catch(e=>setLoadError(api.documentErrorMessage(e)))}>Повторить</button>}</main>;
   const {document:doc}=data;
   const pageProcessing=page=>page.pageId===resumingPageId||progress?.filename===page.filename&&(progress.phase==="processing"
     ||progress.phase==="stored"&&progress.label&&["uploaded","processing"].includes(page.status));
