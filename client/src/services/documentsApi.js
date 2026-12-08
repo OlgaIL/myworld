@@ -8,6 +8,47 @@ const write = (path,body,method="post") => axios[method](`${API_URL}/api/${path}
 export const listDocuments = () => read("documents");
 export const getDocument = id => read(`documents/${encodeURIComponent(id)}`);
 export const getDocumentLocation = filename => read(`document-location/${encodeURIComponent(filename)}`);
+export async function readDocumentForRoute(name) {
+  const location = name.startsWith("d-")
+    ? { documentId: name.slice(2) }
+    : await getDocumentLocation(name);
+  const response = await getDocument(location.documentId);
+  return { ...response, anchorPageId: response.anchorPageId || location.pageId };
+}
+
+export function createDocumentReader() {
+  let opening;
+  let lastRead;
+
+  return {
+    prepare(name) {
+      const request = readDocumentForRoute(name);
+      // The visitor may navigate away before the screen consumes this request.
+      void request.catch(() => {});
+      opening = { name, request };
+    },
+    takeOpeningRequest(name) {
+      const request = opening?.name === name ? opening.request : undefined;
+      opening = null;
+      return request;
+    },
+    discardOpeningRequest() {
+      opening = null;
+    },
+    previous(name, structureVersion) {
+      if (structureVersion != null && lastRead?.name === name &&
+          lastRead.data.document.structureVersion === structureVersion) return lastRead.data;
+      return null;
+    },
+    remember(name, data) {
+      lastRead = { name, data };
+    },
+    forget(name) {
+      if (lastRead?.name === name) lastRead = null;
+    }
+  };
+}
+
 export const mergeDocuments = body => write("documents/merge",body);
 export const reorderDocument = (id,body) => write(`documents/${id}/page-order`,body,"put");
 export const extractPage = (id,body) => write(`documents/${id}/extract`,body);

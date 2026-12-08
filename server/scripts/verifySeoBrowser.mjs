@@ -87,6 +87,16 @@ try {
   assert.equal(await page.locator("h1").count(), 1);
   assert.equal(await page.locator('link[rel="canonical"]').count(), 1);
   assert.equal(await page.title(), PUBLIC_PAGE_SEO["/"].title);
+
+  // Footer links switch public routes from an already scrolled page.
+  await page.goto(`${origin}/terms`);
+  const privacyLink = page.locator("footer").getByRole("link", { name: "Политика персональных данных" });
+  await privacyLink.evaluate((link) => link.scrollIntoView({ block: "end", behavior: "instant" }));
+  assert.ok(await page.evaluate(() => window.scrollY > 0));
+  await privacyLink.click();
+  await page.getByRole("heading", { name: "Политика обработки персональных данных", level: 1 }).waitFor();
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+
   assert.deepEqual(errors, []);
   console.log("SEO browser smoke passed: hydration, head, carousel/lightbox, SPA navigation, guest file chooser and email modal. External requests blocked.");
 } finally {

@@ -15,6 +15,7 @@ import { useImprovementRequest } from "../hooks/useImprovementRequest";
 import { useImprovementRequests } from "../hooks/useImprovementRequests";
 import { usePhotos } from "../hooks/usePhotos";
 import { processPhoto, setPhotoCorrectionApplied } from "../services/api";
+import { createDocumentReader } from "../services/documentsApi";
 import { clearPendingGuestResult, getPendingGuestResult } from "../utils/guestResultHandoff";
 import { clearPendingImprovementDocument, getPendingImprovementDocument } from "../utils/improvementRequestHandoff";
 import { getPendingTableRestore, hasTableIntent } from "../utils/tableFlow";
@@ -41,7 +42,14 @@ export default function CabinetExperience({
     ownerKey: user.id,
     onPhotosChanged: reloadUser
   });
-  const { documents, error: documentsError, reloadDocuments, removeDocuments } = useDocuments(user.id, photos);
+  const { documents, error: documentsError, reloadDocuments, removeDocuments } = useDocuments(user.id);
+  const documentReader = useMemo(createDocumentReader, []);
+  const documentVersion = documentName?.startsWith("d-")
+    ? documents?.find((item) => item.id === documentName.slice(2))?.structureVersion
+    : undefined;
+  useEffect(() => {
+    if (!documentName) documentReader.discardOpeningRequest();
+  }, [documentName, documentReader]);
   const reloadPhotos = useCallback(async (options) => {
     await reloadRawPhotos(options);
     await reloadDocuments();
@@ -214,8 +222,9 @@ export default function CabinetExperience({
 
   const openDocument = useCallback(function openDocument(photo) {
     resetCopied();
+    documentReader.prepare(photo.name);
     navigate(`/documents/${encodeURIComponent(photo.name)}${tableIntent ? "?view=tables" : ""}`);
-  }, [navigate, resetCopied, tableIntent]);
+  }, [documentReader, navigate, resetCopied, tableIntent]);
 
   const closeDocument = useCallback(function closeDocument() {
     resetCopied();
@@ -292,6 +301,8 @@ export default function CabinetExperience({
             key={documentName}
             name={documentName}
             user={user}
+            documentReader={documentReader}
+            documentVersion={documentVersion}
             onBack={closeDocument}
             onOpenImage={onOpenImage}
             reloadPhotos={reloadPhotos}
