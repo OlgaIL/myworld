@@ -448,6 +448,11 @@ function DocumentTextVariants({
     });
   }
 
+  function selectTab(tab) {
+    setTabSelection({ documentId, tab });
+    onTabChange?.(tab);
+  }
+
   return (
     <section className="document-page__text">
       {variants.length > 1 && (
@@ -464,7 +469,7 @@ function DocumentTextVariants({
               title={variant.disabled ? "Сначала повторите обработку документа." : variant.tables && !isAuthenticated ? "Войдите, чтобы восстановить таблицу" : variant.tables && tableAttempts.failed ? "Не получилось собрать таблицы" : variant.tables && currentTableInfo?.tableStatus !== "ready"
                 ? "Таблицы не собраны. Собрать?" : undefined}
               key={variant.id}
-              onClick={() => {setTabSelection({ documentId, tab: variant.id });onTabChange?.(variant.id);}}
+              onClick={() => selectTab(variant.id)}
             >
               {variant.label}
               {variant.tables && !variant.disabled && tableAttempts.failed && <span className="document-page__table-failed" aria-hidden="true">!</span>}
@@ -495,7 +500,7 @@ function DocumentTextVariants({
                 Здесь только таблицы, можете скопировать только их.
                 <br />
                 Чтобы увидеть полный текст с таблицами и скопировать всё, переключитесь во вкладку{" "}
-                <button type="button" onClick={() => setTabSelection({ documentId, tab: "formatted" })}>«Оформленный»</button>.
+                <button type="button" onClick={() => selectTab("formatted")}>«Оформленный»</button>.
               </p>
             </>
           ) : tableAttempts.blocked ? (
