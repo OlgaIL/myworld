@@ -3,8 +3,9 @@ import { Link } from "react-router-dom";
 import PageFooter from "../components/PageFooter";
 import PromoRelatedLinks from "../components/PromoRelatedLinks";
 import TableResultExample from "../components/TableResultExample";
-import UploadActionIcon from "../components/UploadActionIcon";
 import BatchPromoActions from "../components/BatchPromoActions";
+import FeatureExamplePhoto from "../components/FeatureExamplePhoto";
+import UploadActionIcon from "../components/UploadActionIcon";
 import { captureAcquisitionContext } from "../services/analytics";
 import { TABLE_UPLOAD_PATH } from "../utils/tableFlow";
 import "./FeatureLanding.css";
@@ -13,15 +14,9 @@ export function FeatureHeader() {
   return <header className="landing-header"><Link className="landing-logo" to="/">Word2you <span>Записи</span></Link><nav className="landing-nav" aria-label="Возможности Word2you"><Link to="/about">О проекте</Link><Link to="/photo-to-text">Фото в текст</Link><Link to="/handwriting-to-text">Рукописный текст</Link><Link to="/batch-photo-to-text">Несколько фото</Link><Link to="/table-from-photo">Таблицы</Link></nav></header>;
 }
 
-const batchExamples = [
-  ["marketplace-plan", "План на маркетплейс"],
-  ["promotion", "План продвижения"],
-  ["logistics", "Запись по логистике"]
-];
-
-function FeatureSteps({ heading, steps, eyebrow = "Как работает", id = "feature-steps-heading" }) {
+export function FeatureSteps({ heading, steps, eyebrow = "Как работает", id = "feature-steps-heading" }) {
   return (
-    <section className="landing-section" aria-labelledby={id}>
+    <section className="landing-section feature-steps-section" aria-labelledby={id}>
       <div className="landing-section__heading">
         {eyebrow && <p className="landing-eyebrow">{eyebrow}</p>}
         <h2 id={id}>{heading}</h2>
@@ -35,6 +30,102 @@ function FeatureSteps({ heading, steps, eyebrow = "Как работает", id 
           </article>
         ))}
       </div>
+    </section>
+  );
+}
+
+export function FeatureExampleArrow() {
+  return (
+    <div className="handwriting-showcase__connector feature-example__connector" aria-hidden="true">
+      <svg viewBox="0 0 72 32" focusable="false">
+        <path d="M2 16h62m-9-9 10 9-10 9" />
+      </svg>
+    </div>
+  );
+}
+
+export function FeatureExampleResult({ label, title, children }) {
+  return (
+    <figure className="handwriting-showcase__stage">
+      <figcaption>{label}</figcaption>
+      <div className="feature-example__record">
+        {title && <div className="feature-example__record-title">{title}</div>}
+        <div className="document-page__text">
+          <div className="document-page__text-tabs">
+            <span className="document-page__text-tab document-page__text-tab--active">Текст</span>
+          </div>
+          <div className="document-page__formatted-content">{children}</div>
+        </div>
+      </div>
+    </figure>
+  );
+}
+
+const batchSteps = [
+  ["Загрузите фотографии", "После входа выберите несколько снимков за один раз."],
+  ["Соберите один документ", "Выберите «Страницы одного документа». У каждой страницы будет своё фото."],
+  ["Скопируйте весь текст", "Откройте готовый документ и нажмите «Скопировать всё»."],
+];
+
+const batchPages = [
+  {
+    name: "logistics",
+    title: "Основы логистики",
+    width: 669,
+    height: 769,
+    textHeading: "Логистика",
+    introduction: "Всего существует две формы работы:",
+    items: ["FBO - Fulfilment by operator", "FBS - Fulfilment by seller"],
+    paragraphs: [
+      "Первый вариант означает, что ты загружаешь товар на склад маркетплейса, дальше площадка сама разрулит всё.",
+      "Второй вариант означает отправку заказов со своего склада."
+    ]
+  },
+  {
+    name: "promotion",
+    title: "План продвижения и текущие задачи",
+    width: 769,
+    height: 767,
+    items: [
+      "Включить продвижение: Например: реклама, скидки, распродажи и т.д.",
+      "Проблемы: Пополнение склада, Договор с маркетплейсом",
+      "Отзывы покупателей - на что нельзя забывать!!!"
+    ]
+  }
+];
+
+function BatchExample() {
+  return (
+    <section className="landing-section" aria-labelledby="batch-example-heading">
+      <div className="landing-section__heading">
+        <p className="landing-eyebrow">Реальный пример</p>
+        <h2 id="batch-example-heading">Два фото в одном документе</h2>
+      </div>
+      <article className="handwriting-showcase feature-example batch-example" aria-labelledby="batch-document-heading">
+        <h3 id="batch-document-heading" className="handwriting-showcase__title">Конспект о маркетплейсах</h3>
+        {batchPages.map(({ name, title, width, height, textHeading, introduction, items, paragraphs = [] }, index) => (
+          <section className={`batch-example__page batch-example__page--${name}`} key={name}>
+            <h4 className="batch-example__page-title">Страница {index + 1}</h4>
+            <div className="handwriting-showcase__comparison feature-example__comparison">
+              <FeatureExamplePhoto
+                src={`/handwriting-examples/${name}-photo.png`}
+                label="Исходное фото"
+                alt={`Рукописная заметка «${title}»`}
+                width={width}
+                height={height}
+                zoomLabel={`Исходное фото · страница ${index + 1}`}
+              />
+              <FeatureExampleArrow />
+              <FeatureExampleResult label="Текст страницы" title={title}>
+                {textHeading && <p><strong>{textHeading}</strong></p>}
+                {introduction && <p>{introduction}</p>}
+                <ul>{items.map((item) => <li key={item}>{item}</li>)}</ul>
+                {paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+              </FeatureExampleResult>
+            </div>
+          </section>
+        ))}
+      </article>
     </section>
   );
 }
@@ -105,24 +196,26 @@ export default function FeatureLanding({ kind }) {
   return <main className="landing-page feature-page">
     <FeatureHeader />
     <section className="feature-hero">
-      <p className="landing-eyebrow">Для нескольких страниц</p>
-      <h1>Несколько фото страниц — в текст за одну загрузку</h1>
-      <p>Загрузите фотографии конспектов, документов или заметок одним выбором. Каждая фотография станет отдельной записью с исходным изображением и распознанным текстом.</p>
+      <h1>Соберите текст с нескольких фото в один документ</h1>
+      <p>Загрузите сразу несколько страниц конспекта или документа. Word2you распознает текст и соберёт страницы вместе с исходными фото. Весь текст можно скопировать за один раз.</p>
       <BatchPromoActions placement="batch_hero" />
-      <p className="feature-note">Несколько файлов можно выбрать после входа. Начать с одного фото можно без регистрации.</p>
     </section>
-    <section className="landing-section" aria-labelledby="feature-steps">
-      <h2 id="feature-steps">Как обработать несколько фотографий</h2>
-      <ol className="feature-steps">
-        <li><h3>Выберите фотографии для загрузки</h3><p>Выберите сразу несколько фото для загрузки. Доступно только после входа.</p></li>
-        <li><h3>Дождитесь обработки</h3><p>Фотографии обрабатываются по очереди в пределах доступного остатка. Результаты сохраняются в архиве.</p></li>
-        <li><h3>Проверьте каждую запись</h3><p>Откройте нужную страницу, сравните текст с фото и скопируйте результат. К архиву можно вернуться позже.</p></li>
-      </ol>
+    <BatchExample />
+    <FeatureSteps heading="Три шага от нескольких фото до одного документа" steps={batchSteps} />
+    <section className="landing-section landing-split" aria-labelledby="batch-archive-heading">
+      <div>
+        <h2 id="batch-archive-heading">От тетради на телефоне до текста на компьютере</h2>
+        <p>Откройте тот же аккаунт на другом устройстве. Документ, текст и исходные снимки будут в архиве.</p>
+      </div>
+      <div className="landing-usecases">
+        <article className="landing-usecase">
+          <h3>Сохраните страницы вместе или по отдельности</h3>
+          <p>Режим можно выбрать при загрузке. На одно фото расходуется одна обработка.</p>
+        </article>
+      </div>
     </section>
-    <section className="landing-section" aria-labelledby="batch-examples"><h2 id="batch-examples">Несколько фотографий — один документ или отдельные записи</h2><p>Планы, конспекты и рабочие заметки можно хранить вместе в архиве. Ниже — примеры исходных страниц; результаты их распознавания можно посмотреть на странице рукописи.</p><div className="feature-examples">{batchExamples.map(([name, title]) => <figure key={name}><img src={`/handwriting-examples/${name}-photo.png`} alt={`Исходная рукописная страница: ${title}`} loading="lazy" /><figcaption>{title} → страница с распознанным текстом</figcaption></figure>)}</div><Link to="/handwriting-to-text">Распознавание рукописного текста с фото — примеры результата</Link></section>
-    <section className="landing-split"><div><h2>Понятный объём и условия</h2><p>Перед большой загрузкой проверьте остаток обработок в аккаунте. Если его недостаточно, посмотрите доступные пакеты и стоимость продолжения.</p><Link to="/packages">Посмотреть пакеты</Link></div><div className="landing-usecases"><article className="landing-usecase"><h3>В один документ или отдельно</h3><p>После входа выберите: страницы одного документа или отдельные документы. Готовые одностраничные записи можно объединять бесплатно. 1 фото — 1 обработка.</p></article><article className="landing-usecase"><h3>Начните на телефоне, продолжите на компьютере</h3><p>После входа сохраните записи в архиве. Откройте тот же аккаунт на компьютере, чтобы проверить текст и перенести его в рабочий документ.</p></article></div></section>
     <PromoRelatedLinks />
-    <section className="landing-final"><div><h2>Загрузите несколько страниц</h2><p>После входа выберите несколько фото. Каждое сохранится отдельной записью.</p></div><BatchPromoActions placement="batch_final" /></section>
+    <section className="landing-final"><div><h2>Загрузите несколько страниц</h2><p>Соберите их в одном документе или сохраните отдельными записями.</p></div><BatchPromoActions placement="batch_final" /></section>
     <PageFooter />
   </main>;
 }
