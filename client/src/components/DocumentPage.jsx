@@ -89,8 +89,9 @@ function DocumentPage({
   giftRemaining = 0,
   tableTrialAvailable = false,
   onTableReady,
-  initialTextTab = "text",
+  initialTextTab,
   autoRestoreTables = false,
+  autoTablePending = false,
   showPostAuthNextStep = false,
   postAuthUserId = "",
   postAuthProcessingOrdinal = 0,
@@ -191,6 +192,7 @@ function DocumentPage({
             onTabChange={onTextTabChange}
             onVariantReady={onTextVariantReady}
             autoRestoreTables={autoRestoreTables}
+            autoTablePending={autoTablePending}
             retryAction={onRetryProcessing && (
               <section className="document-improvement document-processing-retry" aria-label="Повторная обработка">
                 {retryProcessingError && <p className="document-improvement__error">{retryProcessingError}</p>}

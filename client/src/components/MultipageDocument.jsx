@@ -22,7 +22,7 @@ export function CopyAllButton({disabled,label="Скопировать всё",co
   return <button className="multipage-preview__copy-all multipage-preview__layered" disabled={disabled} onClick={onClick}>
     <svg viewBox="0 0 24 24" aria-hidden="true">{copied?<path d="M5 12l4 4L19 6"/>:<><rect x="9" y="9" width="10" height="10" rx="2" /><path d="M7 15H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v1" /></>}</svg><span className="multipage-preview__copy-label"><span aria-hidden="true" className="multipage-preview__copy-label-space">{label}</span><span aria-live="polite">{copied?"Скопировано":label}</span></span></button>;
 }
-function GroupPage({page,user,embedded,onOpenImage,onBack,reload,onReport,tab,onTab,initialTab,autoRestoreTables,onReplace,metaActions,processingMessage,sideFooter,blocked=false}) {
+function GroupPage({page,user,embedded,onOpenImage,onBack,reload,onReport,tab,onTab,initialTab,autoRestoreTables,autoTablePending,onReplace,metaActions,processingMessage,sideFooter,blocked=false}) {
   const {copiedMap,copyText}=useCopyFeedback();
   const improvement=useImprovementRequest(page.filename,true);
   const [requestOpen,setRequestOpen]=useState(false),[activity,setActivity]=useState(null),[error,setError]=useState("");
@@ -54,7 +54,7 @@ function GroupPage({page,user,embedded,onOpenImage,onBack,reload,onReport,tab,on
     onToggleCorrection={correction=>act(()=>setPhotoCorrectionApplied(page.filename,correction.id,!correction.applied))}
     updatingCorrectionId={working?"pending":""} correctionError={error} onTableReady={reload}
     activeTextTab={tab} onTextTabChange={changeTab} onTextVariantReady={report} textOverride={textOverride}
-    initialTextTab={initialTab} autoRestoreTables={autoRestoreTables} />
+    initialTextTab={initialTab} autoRestoreTables={autoRestoreTables} autoTablePending={autoTablePending} />
     {!noText&&["error","no_text"].includes(page.status)&&<div className="multipage-preview__actions"><span>Обработка не списана.</span>{page.status==="error"&&<button className="document-improvement__button" disabled={working||blocked} onClick={retryPageProcessing}>Повторить обработку</button>}<button className="document-page__back" disabled={working||blocked} onClick={()=>onReplace(page)}>Заменить фото</button></div>}
     {requestOpen&&<ImprovementRequestModal submitting={improvement.submitting} error={improvement.error} onClose={()=>setRequestOpen(false)}
       onSubmit={async body=>{try{await improvement.submitRequest(body);setRequestOpen(false);await reload();}catch{/* Existing modal shows the error. */}}} />}
@@ -62,11 +62,12 @@ function GroupPage({page,user,embedded,onOpenImage,onBack,reload,onReport,tab,on
 }
 
 export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPhotos,reloadUser,upload,fallback,
-  initialTextTab="text",autoRestoreTables=false}) {
+  initialTextTab,autoRestoreTables=false}) {
   const input=useRef(null),inputContext=useRef(null),epoch=useRef(0),pageRoot=useRef(null),lastScrolled=useRef("");
   const {search}=useLocation();
   const navigate=useNavigate();
   const progress=upload.activeUpload,progressPageId=progress?.pageId,progressPhase=progress?.phase;
+  const tableRevision=upload.autoTables?.revision;
   const readSequence=useRef(0);
   const invalidate=useCallback(()=>{epoch.current+=1;},[]);
   const [loadedData,setData]=useState(null),[loadError,setLoadError]=useState("");
@@ -94,7 +95,7 @@ export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPh
     refresh().catch(e=>{if(!cancelled)setLoadError(api.documentErrorMessage(e));});
     const timer=setInterval(()=>refresh().catch(e=>{if(!cancelled)setLoadError(api.documentErrorMessage(e));}),10000);
     return()=>{cancelled=true;invalidate();clearInterval(timer);};
-  },[refresh,invalidate,upload.uploading,progressPageId,progressPhase]);
+  },[refresh,invalidate,upload.uploading,progressPageId,progressPhase,tableRevision]);
   const reload=useCallback(async()=>{await Promise.all([refresh(),reloadPhotos(),reloadUser()]);},[refresh,reloadPhotos,reloadUser]);
   const onReport=useCallback((filename,variant)=>setReports(prev=>JSON.stringify(prev[filename])===JSON.stringify(variant)?prev:{...prev,[filename]:variant}),[]);
   const onTab=useCallback((filename,value)=>setTabs(prev=>({...prev,[filename]:value})),[]);
@@ -194,7 +195,7 @@ export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPh
   const fab=<button className="fab-upload" disabled={blocked||!doc.availableActions.append} aria-label="Добавить страницы" aria-describedby={blockedHint?"document-upload-blocked":undefined} title={blockedHint||"Добавить страницы"} onClick={()=>open("append")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>;
   const useFallback=singleLayout&&!uploadView.visible&&pages[0].status!=="uploaded"&&!name.startsWith("d-")&&fallback&&!processingMessage(pages[0]);
   const content=singleLayout?(useFallback?cloneElement(fallback,{metaActions:appendButton}):<GroupPage page={pages[0]} user={user} blocked={blocked} embedded={false} onBack={onBack} onOpenImage={onOpenImage} reload={reload}
-    onReport={onReport} onTab={onTab} tab={tabs[pages[0].filename]} initialTab={initialTextTab} autoRestoreTables={autoRestoreTables} metaActions={appendButton} onReplace={page=>open("replace",{page})} processingMessage={processingMessage(pages[0])}/>):
+    onReport={onReport} onTab={onTab} tab={tabs[pages[0].filename]} initialTab={initialTextTab} autoRestoreTables={autoRestoreTables} autoTablePending={upload.autoTables?.pending.has(pages[0].filename)} metaActions={appendButton} onReplace={page=>open("replace",{page})} processingMessage={processingMessage(pages[0])}/>):
     <main className="document-page"><button className="document-page__back" onClick={onBack}>Назад к списку</button>
       <div className="document-page__meta multipage-preview__meta"><div className="document-page__meta-details"><p className="gallery__date">{new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"short",year:"numeric"}).format(new Date(doc.archiveAt))}</p>
         <p className={`gallery__status-badge ${uploadView.active?"gallery__status-badge--processing":status.badgeClassName}`}>{uploadView.active?"Загружается":processed===rows.length?status.label:pages.some(p=>p.status==="processing")?status.label:"Готово частично"}</p><span className="multipage-preview__page-count">{pageCount(rows.length)}</span></div><div className="document-page__meta-actions">{appendButton}</div></div>
@@ -214,7 +215,7 @@ export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPh
       {rows.map((row,index)=>{const page=pages.find(p=>p.pageId===row.pageId)||row;return page.placeholder?<PendingDocumentPage key={page.pageId} page={page} index={index} total={rows.length}/>:<section className="multipage-preview__page" key={page.pageId} id={`document-page-${page.pageId}`}>
         <header className="multipage-preview__page-header">{index>0&&<div className="multipage-preview__page-description"><h3>{displayTitle(page,`Страница ${index+1}`)}</h3>{page.summary&&<p className="document-page__summary">{page.summary}</p>}</div>}<div className="multipage-preview__page-tools"><strong>Страница {index+1} из {rows.length}</strong>{pages.length>1&&<button className="archive-action archive-action--link" disabled={blocked} onClick={()=>open("extract",{page,number:index+1})}>Убрать из документа</button>}</div></header>
         <div className="multipage-document__added-status" role="status"><span className={`gallery__status-badge ${getPhotoStatusMeta(page.status)?.badgeClassName||""}`}>{page.status==="uploaded"&&balance===0&&!upload.uploading?NO_PROCESSING_CREDITS_STATUS:getPhotoStatusMeta(page.status)?.label||page.status}</span>{(page.addedFromArchive||archiveAddedPages.includes(page.pageId))&&<><span className="gallery__status-badge gallery__status-badge--processed">✓ Добавлена из архива</span><span>Обработки не списаны.</span></>}</div>
-        <div className="multipage-document__embedded"><GroupPage page={page} user={user} blocked={blocked} embedded onBack={onBack} onOpenImage={onOpenImage} reload={reload} onReport={onReport} onTab={onTab} tab={tabs[page.filename]} initialTab={initialTextTab==="tables"&&(data.anchorPageId?page.pageId===data.anchorPageId:index===0)?"tables":"text"} autoRestoreTables={false} onReplace={page=>open("replace",{page})} processingMessage={processingMessage(page)} sideFooter={index===rows.length-1?<CopyAllButton disabled={blocked} copied={Boolean(copyAllMap.all)} onClick={openCopy} label={missing?"Скопировать доступный текст":"Скопировать всё"}/>:undefined}/></div>
+        <div className="multipage-document__embedded"><GroupPage page={page} user={user} blocked={blocked} embedded onBack={onBack} onOpenImage={onOpenImage} reload={reload} onReport={onReport} onTab={onTab} tab={tabs[page.filename]} initialTab={initialTextTab==="tables"&&(data.anchorPageId?page.pageId===data.anchorPageId:index===0)?"tables":undefined} autoRestoreTables={false} autoTablePending={upload.autoTables?.pending.has(page.filename)} onReplace={page=>open("replace",{page})} processingMessage={processingMessage(page)} sideFooter={index===rows.length-1?<CopyAllButton disabled={blocked} copied={Boolean(copyAllMap.all)} onClick={openCopy} label={missing?"Скопировать доступный текст":"Скопировать всё"}/>:undefined}/></div>
       </section>})}
 
       </div></div>

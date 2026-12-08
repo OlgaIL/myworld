@@ -235,6 +235,7 @@ router.get("/api/photos/:id/tables", requireAuthenticatedUser, async (req, res) 
 });
 
 router.post("/api/photos/:id/tables", requireAuthenticatedUser, withAccountOperation(async (req, res) => {
+  const automatic = req.body?.automatic === true;
   const photo = await findPhotoByFilenameAndUser(req.params.id, req.user.id);
   if (!photo) return res.status(404).json({ error: "PHOTO_NOT_FOUND" });
   if (photo.table_status === "ready") return res.json(mapPhotoInfo(await photoWithTableHeaderRows(photo), { includeTableContent: true }));
@@ -257,9 +258,9 @@ router.post("/api/photos/:id/tables", requireAuthenticatedUser, withAccountOpera
       "select processing_quota, processing_used, gift_processing_quota, gift_processing_used, table_trial_used_at from users where id = $1", [req.user.id]
     );
     const user = userResult.rows[0];
-    const hasBalance = user && (Number(user.processing_quota) > Number(user.processing_used)
-      || Number(user.gift_processing_quota) > Number(user.gift_processing_used));
-    if (!user || (!hasBalance && user.table_trial_used_at)) {
+    const hasPackage = user && Number(user.processing_quota) > Number(user.processing_used);
+    const hasBalance = hasPackage || (user && Number(user.gift_processing_quota) > Number(user.gift_processing_used));
+    if (!user || (automatic ? !hasPackage : !hasBalance && user.table_trial_used_at)) {
       return res.status(403).json({ error: "TABLE_PACKAGE_REQUIRED" });
     }
     const lock = await client.query(
@@ -273,6 +274,9 @@ router.post("/api/photos/:id/tables", requireAuthenticatedUser, withAccountOpera
     if (current.status !== "processed") return res.status(409).json({
       error: "TABLE_DOCUMENT_NOT_READY", info: mapPhotoInfo(current)
     });
+    if (automatic && (current.table_status !== "not_started" || Number(current.table_attempts) !== 0)) {
+      return res.status(409).json({ error: "TABLE_AUTO_ALREADY_ATTEMPTED" });
+    }
     const policy = tableFailurePolicy(current.table_status, current.table_error_code, current.table_processing_context);
     if (policy.kind && !policy.retryable) return res.status(409).json({
       error: "TABLE_RETRY_NOT_USEFUL", info: mapPhotoInfo(current)
@@ -655,6 +659,8 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
 
     return res.json({
       status: updatedPhoto.status,
+      autoRestoreTable: photo.status === "uploaded" && access.packageRemaining > 0
+        && Boolean(ocrLayout?.textAnnotations?.length > 1 && isTableSuspected(updatedPhoto, ocrLayout)),
       title: updatedPhoto.title,
       displayTitle: updatedPhoto.display_title || updatedPhoto.title || "Запись",
       summary: updatedPhoto.summary,

@@ -23,7 +23,11 @@ function TableLoginPrompt({ authProviders, onProviderLogin }) {
   const providersId = useId();
   return (
     <div className="document-page__table-message">
-      <p>На фото найдена таблица. Войдите, чтобы восстановить строки и столбцы. Повторно загружать фото не нужно.</p>
+      <p>
+        На фото найдена таблица.<br />
+        Войдите, чтобы восстановить строки и столбцы.<br />
+        Повторно загружать фото не нужно.
+      </p>
       <button className="document-improvement__button" type="button" aria-expanded={showProviders} aria-controls={showProviders ? providersId : undefined}
         onClick={() => setShowProviders(true)}>
         Войти и восстановить таблицу
@@ -286,12 +290,13 @@ function DocumentTextVariants({
   giftRemaining = 0,
   tableTrialAvailable = false,
   onTableReady,
-  initialTab = "text",
+  initialTab,
   activeTab: controlledTab,
   onTabChange,
   onVariantReady,
   promoteTitle = true,
   autoRestoreTables = false,
+  autoTablePending = false,
   improvementSection,
   enrichmentPending,
   tableApi = defaultTableApi
@@ -353,10 +358,17 @@ function DocumentTextVariants({
     enrichmentPending, hasTable: info?.hasTable || currentTableInfo?.hasTable,
     tableStatus: currentTableInfo?.tableStatus, tableContent
   });
-  const tableLocked = currentTableInfo?.tableStatus !== "ready"
-    && (!isAuthenticated || (Number(packageRemaining) + Number(giftRemaining) <= 0 && !tableTrialAvailable));
-  const tablePending = tablePendingDocumentId === documentId;
+  const tableLocked = !isAuthenticated || (currentTableInfo?.tableStatus !== "ready"
+    && Number(packageRemaining) + Number(giftRemaining) <= 0 && !tableTrialAvailable);
+  const tablePending = isAuthenticated && (autoTablePending || tablePendingDocumentId === documentId)
+    && currentTableInfo?.tableStatus !== "ready";
   const variants = [
+    ...(!hideFormatted ? [{ id: "formatted", label: "Оформленный", text: formattedText, formatted: true, locked: !isAuthenticated,
+      html: formattedContent ? getFormattedHtml(formattedContent) : undefined }] : []),
+    ...(info?.hasTable && ["processed", "recognized"].includes(info?.status) ? [{ id: "tables", label: "Таблицы",
+      text: tableReady ? getFormattedText(tableContent) : "", tables: true, locked: tableLocked,
+      disabled: tableDocumentUnavailable,
+      html: tableReady ? getFormattedHtml(tableContent) : undefined }] : []),
     { id: "text", label: "Текст", text: originalText },
     ...(originalOcrText.trim() && originalOcrText.trim() !== originalText.trim()
       ? [{ id: "source", label: "Исходный (без замен)", text: originalOcrText }]
@@ -364,19 +376,16 @@ function DocumentTextVariants({
     ...(improvedText.trim() && improvedText.trim() !== originalText.trim()
       ? [{ id: "improved", label: "Улучшенный", text: improvedText,
         html: improvedHasRichContent ? getFormattedHtml(improvedContent) : undefined }]
-      : []),
-    ...(info?.hasTable && ["processed", "recognized"].includes(info?.status) ? [{ id: "tables", label: "Таблицы",
-      text: tableReady ? getFormattedText(tableContent) : "", tables: true, locked: tableLocked,
-      disabled: tableDocumentUnavailable,
-      html: tableReady ? getFormattedHtml(tableContent) : undefined }] : []),
-    ...(!hideFormatted ? [{ id: "formatted", label: "Оформленный", text: formattedText, formatted: true, locked: !isAuthenticated,
-      html: formattedContent ? getFormattedHtml(formattedContent) : undefined }] : [])
+      : [])
   ];
-  const activeTab = controlledTab ?? (tabSelection.documentId === documentId ? tabSelection.tab : initialTab);
-  const activeVariant = variants.find((variant) => variant.id === activeTab && !variant.disabled) || variants[0];
+  const defaultTab = isAuthenticated && !enrichmentPending && !hideFormatted ? "formatted" : "text";
+  const requestedTab = controlledTab ?? (tabSelection.documentId === documentId ? tabSelection.tab : initialTab) ?? defaultTab;
+  const activeVariant = variants.find(variant => variant.id === requestedTab && !variant.disabled)
+    || variants.find(variant => variant.id === "text");
+  const activeTab = activeVariant.id;
   const variantId=activeVariant.id,variantText=activeVariant.text,variantHtml=activeVariant.html;
-  const copyPending=Boolean(tablePending || (["tables","formatted"].includes(variantId)
-    && currentTableInfo?.tableStatus === "ready" && !tableContent && !visibleTableError));
+  const copyPending=Boolean(["tables","formatted"].includes(variantId)
+    && (tablePending || (currentTableInfo?.tableStatus === "ready" && !tableContent && !visibleTableError)));
   const formattedAvailable=variants.some(v=>v.id==="formatted"&&!v.disabled&&!v.locked);
   useEffect(()=>{
     onVariantReady?.({id:variantId,text:variantText,html:variantHtml,formattedAvailable,pending:copyPending});
@@ -457,6 +466,8 @@ function DocumentTextVariants({
     onTabChange?.(tab);
   }
 
+  const tableProgress = <p className="document-page__table-progress" role="status">Собираем таблицу…</p>;
+
   return (
     <section className="document-page__text">
       {variants.length > 1 && (
@@ -468,27 +479,29 @@ function DocumentTextVariants({
               role="tab"
               aria-selected={activeVariant.id === variant.id}
               disabled={variant.disabled}
-              aria-label={variant.disabled ? undefined : variant.tables && !isAuthenticated ? "Таблицы — восстановить после входа" : variant.tables && tableAttempts.failed ? "Таблицы — не получилось" : variant.tables && currentTableInfo?.tableStatus !== "ready"
+              aria-label={variant.disabled ? undefined : variant.tables && tablePending ? "Таблицы — собираем" : variant.tables && !isAuthenticated ? "Таблицы — восстановить после входа" : variant.tables && tableAttempts.failed ? "Таблицы — не получилось" : variant.tables && currentTableInfo?.tableStatus !== "ready"
                 ? "Таблицы не собраны. Собрать?" : undefined}
-              title={variant.disabled ? "Сначала повторите обработку документа." : variant.tables && !isAuthenticated ? "Войдите, чтобы восстановить таблицу" : variant.tables && tableAttempts.failed ? "Не получилось собрать таблицы" : variant.tables && currentTableInfo?.tableStatus !== "ready"
+              title={variant.disabled ? "Сначала повторите обработку документа." : variant.tables && tablePending ? "Собираем таблицу…" : variant.tables && !isAuthenticated ? "Войдите, чтобы восстановить таблицу" : variant.tables && tableAttempts.failed ? "Не получилось собрать таблицы" : variant.tables && currentTableInfo?.tableStatus !== "ready"
                 ? "Таблицы не собраны. Собрать?" : undefined}
               key={variant.id}
               onClick={() => selectTab(variant.id)}
             >
               {variant.label}
-              {variant.tables && !variant.disabled && tableAttempts.failed && <span className="document-page__table-failed" aria-hidden="true">!</span>}
-              {variant.tables && isAuthenticated && !variant.disabled && !tableAttempts.failed && currentTableInfo?.tableStatus !== "ready" && (
+              {variant.tables && tablePending && <span className="gallery__upload-spinner upload-status-spinner" aria-hidden="true" />}
+              {variant.tables && !tablePending && !variant.disabled && tableAttempts.failed && <span className="document-page__table-failed" aria-hidden="true">!</span>}
+              {variant.tables && !tablePending && isAuthenticated && !variant.disabled && !tableAttempts.failed && currentTableInfo?.tableStatus !== "ready" && (
                 <span className="document-page__table-cue" aria-hidden="true">?</span>
               )}
-              {variant.locked && !variant.disabled && <LockIcon />}
+              {variant.locked && !tablePending && !variant.disabled && <LockIcon />}
             </button>
           ))}
         </div>
       )}
+      {tablePending && !activeVariant.tables && tableProgress}
 
       {activeVariant.tables ? (
         <div className="document-page__table-panel">
-          {tableReady ? (
+          {tablePending ? tableProgress : tableReady ? (
             <>
               <div className="document-page__text-body">
                 <FormattedContent content={tableContent} highlightedText="" />
@@ -537,14 +550,13 @@ function DocumentTextVariants({
           ) : (
             <div className="document-page__table-message">
               {tableAttempts.failed && <p>{tableFailureMessage(currentTableInfo)}</p>}
-              {tablePending ? <p role="status">Восстанавливаем таблицы. Результат появится здесь.</p> :
-                !currentTableInfo?.tableStatus || currentTableInfo.tableStatus === "not_started" ? (
+              {(!currentTableInfo?.tableStatus || currentTableInfo.tableStatus === "not_started") && (
                 <p>Похоже, на фото есть таблицы.<br />Попробовать собрать их, сохранив расположение строк и столбцов?</p>
-              ) : null}
+              )}
               {visibleTableError && <p role="alert">{visibleTableError}</p>}
               {tableAttempts.waiting && <p role="status">Повторить сборку можно будет чуть позже.</p>}
-              <button className="document-improvement__button" type="button" onClick={handleRestoreTables} disabled={tablePending || tableAttempts.disabled} aria-busy={tablePending}>
-                {tablePending ? "Собираем таблицы…" : tableAttempts.failed ? "Попробовать ещё раз" : "Собрать таблицы"}
+              <button className="document-improvement__button" type="button" onClick={() => handleRestoreTables()} disabled={tableAttempts.disabled}>
+                {tableAttempts.failed ? "Попробовать ещё раз" : "Собрать таблицы"}
               </button>
               {Number(packageRemaining) + Number(giftRemaining) <= 0 && (
                 <small>Одно успешное восстановление бесплатно. Ошибки бесплатное восстановление не расходуют.</small>

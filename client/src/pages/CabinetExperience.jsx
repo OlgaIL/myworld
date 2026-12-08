@@ -297,7 +297,7 @@ export default function CabinetExperience({
             reloadPhotos={reloadPhotos}
             reloadUser={reloadUser}
             upload={documentUpload}
-            initialTextTab={tableIntent ? "tables" : "text"}
+            initialTextTab={tableIntent ? "tables" : undefined}
             autoRestoreTables={pendingTableRestore === documentName}
             fallback={<DocumentPage
               photo={activeDocumentPhoto}
@@ -323,7 +323,8 @@ export default function CabinetExperience({
               giftRemaining={Number(user.giftRemaining || 0)}
               tableTrialAvailable={Boolean(user.tableTrialAvailable)}
               onTableReady={() => Promise.all([reloadPhotos(), reloadUser()])}
-              initialTextTab={tableIntent ? "tables" : "text"}
+              initialTextTab={tableIntent ? "tables" : undefined}
+              autoTablePending={documentUpload.autoTables.pending.has(documentName)}
               autoRestoreTables={pendingTableRestore === documentName}
               showPostAuthNextStep={showPostAuthNextStep}
               postAuthUserId={user.id}

@@ -20,10 +20,10 @@ test("guest API flag reaches the real tabs through the page hook, before and aft
   try {
     const { default: Variants } = await vite.ssrLoadModule("/src/components/DocumentTextVariants.jsx");
     const { useGuestDocumentPageData } = await vite.ssrLoadModule("/src/hooks/useGuestDocumentPageData.js");
-    function Guest({ document, pending }) {
+    function Guest({ document, pending, initialTab = "formatted" }) {
       const { info } = useGuestDocumentPageData(document);
       return createElement(Variants, { documentId: "synthetic", info, isAuthenticated: false,
-        initialTab: "formatted", enrichmentPending: pending, authProviders: [], onCopy: () => true });
+        initialTab, enrichmentPending: pending, authProviders: [], onCopy: () => true });
     }
     const cases = [
       ["exact duplicate", {}, false],
@@ -65,6 +65,13 @@ test("guest API flag reaches the real tabs through the page hook, before and aft
     await t.test("pending UI keeps a tab even if a previous payload had a duplicate flag", () => {
       const html = renderToStaticMarkup(createElement(Guest, { document: mapGuestDocumentInfo(stored), pending: true }));
       assert.match(html, /Оформленный вариант доступен после входа\./u);
+    });
+    await t.test("the locked Tables tab places each instruction on its own line", () => {
+      const html = renderToStaticMarkup(createElement(Guest, {
+        document: mapGuestDocumentInfo({ ...stored, has_table: true }),
+        initialTab: "tables"
+      }));
+      assert.match(html, /На фото найдена таблица\.<br\/>Войдите, чтобы восстановить строки и столбцы\.<br\/>Повторно загружать фото не нужно\./u);
     });
     await t.test("stale guest flag cannot hide a changed original or improved text", () => {
       const html = renderToStaticMarkup(createElement(Variants, { documentId: "synthetic",

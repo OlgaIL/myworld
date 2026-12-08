@@ -3,6 +3,7 @@ import { prepareImageForUpload } from "../utils/prepareImageForUpload";
 import { processingBalance, processSavedPhotosInOrder } from "../utils/processingBudget";
 import { beginUpload, storeUploadItem, getUpload, closeUpload, documentErrorMessage } from "../services/documentsApi";
 import { trackGoal } from "../services/analytics";
+import { restoreDocumentTables } from "../services/api";
 import { DOCUMENT_PAGE_LIMIT, DOCUMENT_UPLOAD_BATCH_LIMIT } from "../../../shared/documentLimits.mjs";
 
 function selectionLimits(selection) {
@@ -19,17 +20,47 @@ export function useDocumentUpload({user,reloadPhotos,reloadUser,batchContext,onD
   const [pendingPhotos,setPendingPhotos]=useState([]),[error,setError]=useState("");
   const [activeUpload,setActiveUpload]=useState(null);
   const [session,setSession]=useState(null);
+  const [autoTables, setAutoTables] = useState(() => ({ pending: new Set(), revision: 0 }));
+  const tableQueue = useRef([]);
+  const activeTable = useRef(null);
   const inFlight=useRef(false),urls=useRef(new Set());
   const pdfPreparation=useRef(null);
   useEffect(() => {
     const objectUrls = urls.current;
+    const queuedTables = tableQueue.current;
     return () => {
+      queuedTables.length = 0;
       pdfPreparation.current?.abort();
       for (const url of objectUrls) URL.revokeObjectURL(url);
       objectUrls.clear();
     };
   }, []);
   const balance = processingBalance(user);
+  function queueTableRestore(filename, result) {
+    if (result.autoRestoreTable !== true) return;
+    tableQueue.current.push(filename);
+    setAutoTables(current => ({ ...current, pending: new Set(current.pending).add(filename) }));
+    drainTableQueue();
+  }
+  function drainTableQueue() {
+    // Recognition takes an exclusive account lock. Start queued tables
+    // after the upload batch, and give new uploads priority over the queue.
+    if (inFlight.current || activeTable.current) return;
+    const filename = tableQueue.current.shift();
+    if (!filename) return;
+    activeTable.current = restoreDocumentTables(filename, { automatic: true }).catch(() => {
+      // The processed text remains available, with retries in Tables.
+    }).then(async () => {
+      await Promise.allSettled([reloadPhotos()]);
+      setAutoTables(current => {
+        const pending = new Set(current.pending);
+        pending.delete(filename);
+        return { pending, revision: current.revision + 1 };
+      });
+      activeTable.current = null;
+      drainTableQueue();
+    });
+  }
   function clearSelection(){if(inFlight.current)return;setSelection(null);setSession(null);setError("");for(const url of urls.current)URL.revokeObjectURL(url);urls.current.clear();}
   function makeUploadItems(files) {
     return files.map((file, index) => {
@@ -89,6 +120,7 @@ export function useDocumentUpload({user,reloadPhotos,reloadUser,batchContext,onD
       }
     }
     if (pages && !controller.signal.aborted) selectFiles(pages, {}, true);
+    if (!controller.signal.aborted) drainTableQueue();
   }
 
   function chooseMode(mode){setSelection(s=>({...s,mode}));}
@@ -128,6 +160,10 @@ export function useDocumentUpload({user,reloadPhotos,reloadUser,batchContext,onD
         currentItem=item;updateItem(item.name,{phase:"preparing"});
         prepared.push({...item,file:await prepareImageForUpload(item.file),itemId:items[index].itemId});
         updateItem(item.name,{phase:"queued"});
+      }
+      if (activeTable.current) {
+        setUploadMessage("Завершаем сборку предыдущей таблицы…");
+        await activeTable.current;
       }
       const body={batchId:crypto.randomUUID(),mode:current.mode,...current.context,
         items:prepared.map((i,index)=>({itemId:i.itemId,ordinal:index+1,name:i.file.name,size:i.file.size,mimeType:i.file.type}))};
@@ -177,6 +213,7 @@ export function useDocumentUpload({user,reloadPhotos,reloadUser,batchContext,onD
         },
         async afterPage({item,...pageProgress},result) {
           updateItem(item.name,{phase:"done",status:result.status||"recognized"});
+          queueTableRestore(pageProgress.filename, result);
           if(result.status==="processed"){
             trackGoal("account_upload_success",{source:"cabinet_upload",...(prepared.length>1?{file_count:prepared.length,batch_source:batchContext?.source||"cabinet_upload",batch_placement:batchContext?.placement||"cabinet"}:{})});
             try{const ordinal=Number(sessionStorage.getItem("word2you_post_auth_follow_up")||0);if(ordinal>0){sessionStorage.removeItem("word2you_post_auth_follow_up");trackGoal("post_auth_follow_up_processing_success",{source:"post_auth_next_step",processing_ordinal:ordinal});}}catch{ /* Optional analytics storage. */ }
@@ -198,7 +235,8 @@ export function useDocumentUpload({user,reloadPhotos,reloadUser,batchContext,onD
       setSession(prev=>prev?{...prev,active:false,items:prev.items.map(i=>["queued","preparing","uploading","processing"].includes(i.phase)?{...i,phase:i.filename?"done":"not_started"}:i)}:prev);
       setPendingPhotos([]);
       setActiveUpload(null);setUploading(false);setUploadMessage("");inFlight.current=false;
+      drainTableQueue();
     }
   }
-  return {selection,uploading,uploadMessage,pendingPhotos,activeUpload,session,error,processCount,balance,exceedsPageLimit,exceedsBatchLimit,pageLimit:DOCUMENT_PAGE_LIMIT,batchLimit:DOCUMENT_UPLOAD_BATCH_LIMIT,handleUpload,chooseMode,confirmUpload,clearSelection,removeItem};
+  return {selection,uploading,uploadMessage,pendingPhotos,activeUpload,session,autoTables,error,processCount,balance,exceedsPageLimit,exceedsBatchLimit,pageLimit:DOCUMENT_PAGE_LIMIT,batchLimit:DOCUMENT_UPLOAD_BATCH_LIMIT,handleUpload,chooseMode,confirmUpload,clearSelection,removeItem};
 }

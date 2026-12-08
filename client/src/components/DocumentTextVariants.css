@@ -63,6 +63,7 @@
   outline-offset: 3px;
 }
 .document-page__table-message small { color: #667085; }
+.document-page__table-progress { color: #606060; font-size: 14px; margin: 0 0 12px; }
 .document-page__table-panel .document-page__table-full-text { margin: 0; padding-top: 24px; font-size: 14px; }
 .document-page__table-full-text button {
   padding: 0;

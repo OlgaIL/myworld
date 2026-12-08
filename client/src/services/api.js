@@ -268,8 +268,8 @@ export function processPhoto(id) {
     });
 }
 
-export function restoreDocumentTables(id) {
-  return axios.post(`${API_URL}/api/photos/${encodeURIComponent(id)}/tables`)
+export function restoreDocumentTables(id, { automatic = false } = {}) {
+  return axios.post(`${API_URL}/api/photos/${encodeURIComponent(id)}/tables`, automatic ? { automatic } : undefined)
     .then((res) => res.data);
 }
 

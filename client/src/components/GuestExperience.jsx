@@ -144,7 +144,6 @@ function GuestExperience({
             onCopy={copyText}
             authProviders={authProviders}
             onProviderLogin={requestDocumentLogin}
-            initialTextTab={tableIntent ? "tables" : "text"}
             improvementRequest={activeDocument.improvementRequest || null}
             onRequestImprovement={() => onRequestImprovement(activeDocument)}
             onRetryProcessing={handleProcessingRetry}

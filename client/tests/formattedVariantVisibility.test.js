@@ -47,24 +47,35 @@ test("formatted tab is hidden only for an exact duplicate of plain paragraphs", 
       { name: "plain fallback generated from the same text adds no structure", info: { formattedContent: null }, visible: false },
       { name: "empty result is not called a duplicate", info: { cleanText: "", text: "", formattedContent: null }, visible: true },
       { name: "original OCR tab is preserved when formatted duplicate disappears", info: { text: "Другой исходный OCR" }, visible: false, source: true },
+      { name: "guests and signed-in users share the same order with different default tabs",
+        info: { hasTable: true, text: "Другой исходный OCR" }, visible: true, defaultTabs: true },
       { name: "manual improved text different from Text is preserved", improvementRequest: {
         status: "improved", originalCleanText: base.cleanText, improvedText: "другое улучшенное содержимое" }, visible: true }
     ];
     for (const scenario of cases) await t.test(scenario.name, () => {
       const info = { ...base, ...scenario.info };
       const before = JSON.stringify(info);
-      const html = renderToStaticMarkup(createElement(DocumentTextVariants, {
-        documentId: "synthetic-visibility", info, isAuthenticated: scenario.authenticated !== false,
-        initialTab: "formatted", authProviders: [], enrichmentPending: scenario.pending,
+      const render = (isAuthenticated, initialTab) => renderToStaticMarkup(createElement(DocumentTextVariants, {
+        documentId: "synthetic-visibility", info, isAuthenticated,
+        initialTab, authProviders: [], enrichmentPending: scenario.pending,
         improvementRequest: scenario.improvementRequest, onCopy: () => true
       }));
-      const tabs = Array.from(html.matchAll(/<button\b[^>]*role="tab"[^>]*>([\s\S]*?)<\/button>/gu), match => ({
-        label: match[1].replace(/<[^>]*>/gu, ""), selected: match[0].includes('aria-selected="true"')
+      const readTabs = markup => Array.from(markup.matchAll(/<button\b[^>]*role="tab"[^>]*>([\s\S]*?)<\/button>/gu), match => ({
+        label: match[1].replace(/<[^>]*>/gu, "").replace(/[?!]$/u, ""), selected: match[0].includes('aria-selected="true"')
       }));
+      const html = render(scenario.authenticated !== false, scenario.defaultTabs ? undefined : "formatted");
+      const tabs = readTabs(html);
       assert.equal(tabs.some(tab => tab.label === "Оформленный"), scenario.visible);
       if (info.hasTable) {
-        assert.match(tabs.at(-2).label, /^Таблицы/u);
-        assert.deepEqual(tabs.at(-1), { label: "Оформленный", selected: true });
+        assert.deepEqual(tabs[0], { label: "Оформленный", selected: true });
+        assert.equal(tabs[1].label, "Таблицы");
+      }
+      if (scenario.defaultTabs) {
+        const order = ["Оформленный", "Таблицы", "Текст", "Исходный (без замен)"];
+        assert.deepEqual(tabs.map(tab => tab.label), order);
+        const guestTabs = readTabs(render(false));
+        assert.deepEqual(guestTabs.map(tab => tab.label), order);
+        assert.deepEqual(guestTabs.filter(tab => tab.selected), [{ label: "Текст", selected: true }]);
       }
       if (!scenario.visible) {
         assert.doesNotMatch(html, /class="document-page__formatted"/u);
