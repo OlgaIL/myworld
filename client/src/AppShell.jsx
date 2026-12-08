@@ -21,6 +21,7 @@ const PackagesPage = lazy(() => import("./pages/PackagesPage"));
 const HandwritingToTextLanding = lazy(() => import("./pages/HandwritingToTextLanding"));
 const PhotoToTextLanding = lazy(() => import("./pages/PhotoToTextLanding"));
 const FeatureLanding = lazy(() => import("./pages/FeatureLanding"));
+const SingleImageLanding = lazy(() => import("./pages/SingleImageLanding"));
 const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
 const RequisitesPage = lazy(() => import("./pages/RequisitesPage"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
@@ -52,6 +53,8 @@ export default function AppShell() {
           <Route path="/about" element={<AboutPage />} />
           <Route path="/handwriting-to-text" element={<HandwritingToTextLanding />} />
           <Route path="/photo-to-text" element={<PhotoToTextLanding />} />
+          <Route path="/photo-to-word" element={<SingleImageLanding kind="word" />} />
+          <Route path="/screenshot-to-text" element={<SingleImageLanding kind="screenshot" />} />
           <Route path="/batch-photo-to-text" element={<AuthProvider><FeatureLanding kind="batch" /></AuthProvider>} />
           <Route path="/table-from-photo" element={<FeatureLanding kind="tables" />} />
           <Route path="/terms" element={<TermsPage />} />

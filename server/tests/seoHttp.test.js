@@ -87,7 +87,9 @@ test("serves unique meaningful React prerenders without JavaScript or bot-specif
     { path: "/photo-to-text", title: "Скопировать текст с фото онлайн — Word2you", h1: "Распознайте текст с фото и скопируйте результат", text: "Конспекты и заметки" },
     { path: "/handwriting-to-text", title: "Распознать рукописный текст с фото онлайн — Word2you", h1: "Переведите рукописный текст с фото в печатный", text: "Качество результата зависит от фотографии и разборчивости почерка" },
     { path: "/about", title: "О Word2you — текст с фото и личный архив записей", h1: "Текст с фото и личный архив записей", text: "Выберите свою задачу" },
-    { path: "/batch-photo-to-text", title: "Распознать текст с нескольких фото — Word2you", h1: "Несколько фото страниц — в текст за одну загрузку", text: "После входа выберите: страницы одного документа или отдельные документы." },
+    { path: "/batch-photo-to-text", title: "Распознать текст с нескольких фото в один документ | Word2you", h1: "Соберите текст с нескольких фото в один документ", text: "Второй вариант означает отправку заказов со своего склада." },
+    { path: "/photo-to-word", title: "Текст с фото в Word — распознать и скопировать | Word2you", h1: "Перенесите текст с фотографии в Word", text: "Решение текстовых задач" },
+    { path: "/screenshot-to-text", title: "Скопировать текст со скриншота онлайн | Word2you", h1: "Скопируйте текст со скриншота", text: "Три шага от скриншота до текста" },
     { path: "/table-from-photo", title: "Распознать таблицу с фото и скопировать в Word — Word2you", h1: "Распознать таблицу по фото и перенести в Word", text: "Реальный пример: таблица оценок" }
   ];
   const descriptions = new Set();
@@ -106,6 +108,22 @@ test("serves unique meaningful React prerenders without JavaScript or bot-specif
       assert.match(body, /<img\b[^>]*src="\/photo-text-examples\/textbook-source\.png"/);
       assert.match(body, /<p>- 1\. В магазин привезли 3 т 250 кг картофеля,/);
       assert.match(body, /<p>- 2\. В саду было 28 рядов фруктовых деревьев\./);
+      assert.match(body, /href="\/photo-to-word"/);
+      assert.match(body, /href="\/screenshot-to-text"/);
+    }
+    if (page.path === "/batch-photo-to-text") {
+      assert.match(body, /<img\b[^>]*src="\/handwriting-examples\/logistics-photo\.png"/);
+      assert.match(body, /<img\b[^>]*src="\/handwriting-examples\/promotion-photo\.png"/);
+      assert.match(body, /Проблемы: Пополнение склада/);
+      assert.match(body, /href="\/\?intent=batch&amp;placement=batch_hero"/);
+      assert.match(body, /href="\/\?intent=batch-trial"/);
+    }
+    if (page.path === "/photo-to-word" || page.path === "/screenshot-to-text") {
+      const uploadLabel = page.path === "/photo-to-word" ? "Загрузить фото документа" : "Загрузить скриншот";
+      assert.match(body, new RegExp(`<a\\b[^>]*href="/"[^>]*><svg\\b[^>]*>[\\s\\S]*?</svg>${uploadLabel}</a>`));
+    }
+    if (page.path === "/photo-to-word") {
+      assert.match(body, /href="https:\/\/docs\.google\.com\/document\/d\/[^/]+\/view">Посмотреть текст в Google Документах<\/a>/);
     }
     assert.match(body, /<a\b[^>]*href="\/about"/);
     assert.match(body, /<a\b[^>]*href="\/privacy"/);

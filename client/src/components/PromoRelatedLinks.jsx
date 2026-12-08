@@ -3,6 +3,8 @@ import "./PromoRelatedLinks.css";
 
 const pages = [
   { path: "/photo-to-text", label: "Распознать текст с фото" },
+  { path: "/photo-to-word", label: "Перенести текст с фото в Word" },
+  { path: "/screenshot-to-text", label: "Скопировать текст со скриншота" },
   { path: "/handwriting-to-text", label: "Рукописный текст с фото в печатный" },
   { path: "/batch-photo-to-text", label: "Распознать текст с нескольких фото" },
   { path: "/table-from-photo", label: "Распознать таблицу с фото" },
