@@ -136,7 +136,7 @@ function CabinetHome({
         >
 
       {photosCount > 0 && (
-        <section className="cabinet-filter">
+        <section className="cabinet-filter" aria-label="Фильтры архива">
           <div className="cabinet-search">
             <input
               className="cabinet-search__input"
