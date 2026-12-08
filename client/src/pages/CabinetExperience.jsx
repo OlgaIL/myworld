@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import ArchiveMergeDialog from "../components/ArchiveMergeDialog";
 import ArchiveMergeWarningDialog from "../components/ArchiveMergeWarningDialog";
+import ArchiveLoadingStatus from "../components/ArchiveLoadingStatus";
 import CabinetHome from "../components/CabinetHome";
 import DocumentPageLoading from "../components/DocumentPageLoading";
 import DocumentUploadDialog from "../components/DocumentUploadDialog";
@@ -332,7 +333,11 @@ export default function CabinetExperience({
           />
         </Suspense>
       ) : (
-        documents===null?<p className="document-page__empty">{documentsError||"Загружаем архив…"}</p>:
+        documents === null ? (
+          documentsError
+            ? <p className="document-page__empty">{documentsError}</p>
+            : <ArchiveLoadingStatus />
+        ) :
         <CabinetHome
           key={user.id}
           batchUploadIntent={Boolean(batchUploadContext)}

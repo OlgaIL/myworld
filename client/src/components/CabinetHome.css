@@ -1,3 +1,10 @@
+.cabinet-archive-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block-start: 10px;
+}
+
 .upload-panel.upload-panel--cabinet {
   padding-bottom: 12px;
 }

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import AppHeader from "../components/AppHeader";
+import ArchiveLoadingStatus from "../components/ArchiveLoadingStatus";
 import BatchUploadEntry from "../components/BatchUploadEntry";
 import GuestExperience from "../components/GuestExperience";
 import ImprovementRequestModal from "../components/ImprovementRequestModal";
@@ -166,7 +167,7 @@ function App() {
       )}
 
       {user && (
-        <Suspense fallback={<p className="document-page__empty" role="status">Загружаем архив…</p>}>
+        <Suspense fallback={<ArchiveLoadingStatus />}>
           <CabinetExperience
             key={user.id}
             user={user}
