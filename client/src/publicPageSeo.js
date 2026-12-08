@@ -2,6 +2,12 @@ export const SITE_ORIGIN = "https://word2you.ru";
 
 // Shared by the build prerender, HTTP response and client-side navigation.
 export const PUBLIC_PAGE_SEO = Object.freeze({
+  "/packages": {
+    title: "Цены и пакеты обработок — Word2you",
+    description: "Сравните цены и количество обработок в пакетах Word2you для распознавания текста с фото и страниц PDF. Купленные обработки не сгорают.",
+    lastModified: "2026-12-08",
+    file: "packages.html"
+  },
   "/about": {
     title: "О Word2you — текст с фото и личный архив записей",
     description: "Возможности Word2you: печатный и рукописный текст с фото, несколько фотографий, таблицы и личный архив. Начните на телефоне, продолжите на компьютере.",

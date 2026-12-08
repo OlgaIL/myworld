@@ -66,6 +66,8 @@ test("serves an XML sitemap with only canonical public URLs", async () => {
     assert.match(body, new RegExp(`<loc>${url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</loc>`));
   }
   assert.doesNotMatch(body, /admin-control|\/account|\/documents\/|\/api\/|\/auth\/|<loc>[^<]*\?/);
+  assert.ok(body.includes("<loc>https://word2you.ru/packages</loc><lastmod>2026-12-08</lastmod>"));
+  assert.ok(body.includes("<loc>https://word2you.ru/terms</loc></url>"));
 });
 
 test("adds a self-canonical to every public page source", async () => {
@@ -78,11 +80,14 @@ test("adds a self-canonical to every public page source", async () => {
     assert.match(response.headers.get("content-type"), /^text\/html\b/, pathname);
     assert.match(body, new RegExp(`<link rel="canonical" href="${canonical}" \\/>`), pathname);
     assert.equal((body.match(/rel="canonical"/g) || []).length, 1, pathname);
+    assert.equal((body.match(/property="og:image"/g) || []).length, 1, pathname);
+    assert.ok(body.includes('content="https://word2you.ru/word2you-preview.png"'), pathname);
   }
 });
 
 test("serves unique meaningful React prerenders without JavaScript or bot-specific content", async () => {
   const pages = [
+    { path: "/packages", title: "Цены и пакеты обработок — Word2you", h1: "Цены и пакеты обработок", text: "Что считается обработкой?" },
     { path: "/", title: "Фото записи в текст и личный архив — Word2you", h1: "Фото записи — в текст и личный архив", text: "Загрузите фото с телефона" },
     { path: "/photo-to-text", title: "Скопировать текст с фото онлайн — Word2you", h1: "Распознайте текст с фото и скопируйте результат", text: "Конспекты и заметки" },
     { path: "/handwriting-to-text", title: "Распознать рукописный текст с фото онлайн — Word2you", h1: "Переведите рукописный текст с фото в печатный", text: "Качество результата зависит от фотографии и разборчивости почерка" },
@@ -102,6 +107,11 @@ test("serves unique meaningful React prerenders without JavaScript or bot-specif
     assert.equal(h1s.length, 1, page.path);
     assert.equal(h1s[0][1], page.h1);
     assert.ok(body.includes(page.text), page.path);
+    if (page.path === "/packages") {
+      for (const price of ["99 ₽", "290 ₽", "590 ₽", "1 490 ₽"]) {
+        assert.ok(body.includes(price), price);
+      }
+    }
     if (page.path === "/photo-to-text") {
       assert.match(body, /<img\b[^>]*src="\/photo-text-examples\/textbook-source\.png"/);
       assert.match(body, /<p>- 1\. В магазин привезли 3 т 250 кг картофеля,/);

@@ -71,7 +71,11 @@ export function buildRobotsTxt() {
 
 export function buildSitemapXml() {
   const urls = PUBLIC_PAGE_PATHS
-    .map((pathname) => `  <url><loc>${canonicalUrlFor(pathname)}</loc></url>`)
+    .map((pathname) => {
+      const date = PUBLIC_PAGE_SEO[pathname]?.lastModified;
+      const lastmod = date ? `<lastmod>${date}</lastmod>` : "";
+      return `  <url><loc>${canonicalUrlFor(pathname)}</loc>${lastmod}</url>`;
+    })
     .join("\n");
 
   return [
@@ -87,7 +91,8 @@ export function injectSeoHead(html, pathname) {
   const seo = PUBLIC_PAGE_SEO[pathname];
   // Replace managed tags, including existing defaults, rather than appending duplicates.
   html = html.replace(/<link\b[^>]*\brel=["']canonical["'][^>]*>/gi, "")
-    .replace(/<meta\b[^>]*\bname=["']robots["'][^>]*>/gi, "");
+    .replace(/<meta\b[^>]*\bname=["']robots["'][^>]*>/gi, "")
+    .replace(/<meta\b[^>]*\bproperty=["']og:image(?::alt)?["'][^>]*>/gi, "");
   if (seo) {
     html = html.replace(/<title\b[^>]*>[\s\S]*?<\/title>/gi, "")
       .replace(/<meta\b[^>]*\b(?:name=["']description["']|property=["']og:(?:title|description|url)["'])[^>]*>/gi, "");
@@ -97,7 +102,7 @@ export function injectSeoHead(html, pathname) {
   }
   const canonicalUrl = canonicalUrlFor(pathname);
   const tags = canonicalUrl
-    ? `<link rel="canonical" href="${canonicalUrl}" />`
+    ? `<link rel="canonical" href="${canonicalUrl}" />\n    <meta property="og:image" content="${SITE_ORIGIN}/word2you-preview.png" />\n    <meta property="og:image:alt" content="Word2you — текст с фото и личный архив" />`
     : '<meta name="robots" content="noindex, nofollow" />';
 
   return html.replace("</head>", `    ${tags}\n  </head>`);
