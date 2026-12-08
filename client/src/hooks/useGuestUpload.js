@@ -16,18 +16,21 @@ export function useGuestUpload({
   onUploadSuccess,
   fileInputRef
 }) {
-  const [uploading, setUploading] = useState(false);
-  const [uploadMessage, setUploadMessage] = useState("");
+  const [upload, setUpload] = useState(null);
   const [error, setError] = useState("");
   const [replacingDocumentId, setReplacingDocumentId] = useState(null);
   const replaceDocumentIdRef = useRef(null);
+  const activeAttemptRef = useRef(null);
 
   function openUpload(replaceDocumentId = null) {
+    if (activeAttemptRef.current !== null) return;
     replaceDocumentIdRef.current = replaceDocumentId;
     fileInputRef.current?.click();
   }
 
   async function handleUpload(event) {
+    if (activeAttemptRef.current !== null) return;
+
     if (!uploadAllowed) {
       setError(limitMessage);
       event.target.value = "";
@@ -44,8 +47,6 @@ export function useGuestUpload({
       return;
     }
 
-    let recognizingTimer = null;
-    let preparingTimer = null;
     const uploadMode = replaceDocumentIdRef.current ? "replace" : "new";
     const uploadAttemptId = createUploadAttemptId();
     const reportDiagnostic = (diagnosticEvent, details = {}) => {
@@ -57,7 +58,8 @@ export function useGuestUpload({
     };
 
     try {
-      setUploading(true);
+      activeAttemptRef.current = uploadAttemptId;
+      setUpload({ message: UPLOAD_STAGE_MESSAGES.preparingImage });
       setReplacingDocumentId(replaceDocumentIdRef.current);
       setError("");
       trackGoal("guest_upload_start", {
@@ -65,22 +67,20 @@ export function useGuestUpload({
         upload_attempt_id: uploadAttemptId
       });
       onUploadStart?.();
-      setUploadMessage(UPLOAD_STAGE_MESSAGES.preparingImage);
       const uploadFile = await prepareImageForUpload(file, {
         uploadAttemptId,
         onDiagnostic: reportDiagnostic
       });
-      setUploadMessage(UPLOAD_STAGE_MESSAGES.uploading);
-      recognizingTimer = window.setTimeout(() => {
-        setUploadMessage(UPLOAD_STAGE_MESSAGES.recognizing);
-      }, 1200);
-      preparingTimer = window.setTimeout(() => {
-        setUploadMessage(UPLOAD_STAGE_MESSAGES.preparing);
-      }, 4500);
+      setUpload({ message: UPLOAD_STAGE_MESSAGES.uploading });
       const guestState = await addGuestDocument(uploadFile, {
         replaceDocumentId: replaceDocumentIdRef.current,
         uploadAttemptId,
-        onDiagnostic: reportDiagnostic
+        onDiagnostic: reportDiagnostic,
+        onUploadComplete: () => {
+          if (activeAttemptRef.current === uploadAttemptId) {
+            setUpload({ message: UPLOAD_STAGE_MESSAGES.recognizing, previewFile: uploadFile });
+          }
+        }
       });
       const processedDocument = guestState?.document;
       const readableText = processedDocument?.cleanText || processedDocument?.text || "";
@@ -92,11 +92,6 @@ export function useGuestUpload({
         });
       }
       onUploadSuccess?.(processedDocument);
-      window.clearTimeout(recognizingTimer);
-      window.clearTimeout(preparingTimer);
-      recognizingTimer = null;
-      preparingTimer = null;
-      setUploadMessage("");
     } catch (uploadError) {
       console.error("Guest upload error:", uploadError);
 
@@ -105,25 +100,19 @@ export function useGuestUpload({
       } else {
         setError(uploadError.message || "Не удалось загрузить запись.");
       }
-
-      setUploadMessage("");
     } finally {
-      if (recognizingTimer) {
-        window.clearTimeout(recognizingTimer);
-      }
-      if (preparingTimer) {
-        window.clearTimeout(preparingTimer);
-      }
+      activeAttemptRef.current = null;
       event.target.value = "";
       replaceDocumentIdRef.current = null;
       setReplacingDocumentId(null);
-      setUploading(false);
+      setUpload(null);
     }
   }
 
   return {
-    uploading,
-    uploadMessage,
+    uploading: Boolean(upload),
+    uploadMessage: upload?.message || "",
+    uploadPreviewFile: upload?.previewFile,
     error,
     replacingDocumentId,
     openUpload,

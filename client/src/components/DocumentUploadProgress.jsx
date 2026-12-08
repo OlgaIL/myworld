@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { uploadCountsLabel, uploadPageLabel } from "../utils/documentUploadProgress";
+import UploadPreviewActivity from "./UploadPreviewActivity";
 import "./DocumentUploadProgress.css";
 
 export function DocumentUploadProgress({view, compact=false}) {
@@ -15,13 +16,14 @@ export function DocumentUploadProgress({view, compact=false}) {
 }
 
 export function PendingDocumentPage({page, index, total}) {
-  const working = ["preparing", "uploading", "processing"].includes(page.uploadPhase);
   const problem = ["interrupted", "failed", "not_started"].includes(page.uploadPhase);
   const label = uploadPageLabel(page);
+  const previewLabel = problem ? "Не загружено"
+    : page.uploadPhase === "queued" ? "В очереди" : page.uploadPhase === "done" ? "Фото сохранено" : undefined;
   return <section className="multipage-preview__page document-upload-page" id={`document-page-${page.pageId}`} data-upload-pending={page.pageId}>
     <header className="multipage-preview__page-header">{index>0&&<div className="multipage-preview__page-description"><h3>Название загружается…</h3></div>}<div className="multipage-preview__page-tools"><strong>Страница {index+1} из {total}</strong></div></header>
     <div className={`document-upload-page__status${problem?" document-upload-page__status--error":""}`} role="status">{label}</div>
     <div className="document-page__layout"><div className="document-page__text document-upload-page__text"><p>{label}</p>{page.uploadMessage&&<p>{page.uploadMessage}</p>}</div>
-      <aside className="document-page__side"><div className="document-upload-page__preview">{page.previewUrl&&<img src={page.previewUrl} alt={`Фото страницы ${index+1}`}/>}<div className="gallery__upload-overlay">{working?<span className="gallery__upload-spinner" aria-hidden="true"/>:<span>{problem?"Не загружено":"В очереди"}</span>}</div></div></aside></div>
+      <aside className="document-page__side"><div className="document-upload-page__preview">{page.previewUrl&&<img src={page.previewUrl} alt={`Фото страницы ${index+1}`}/>}<UploadPreviewActivity phase={page.uploadPhase} hasPhoto={Boolean(page.previewUrl)} label={previewLabel}/></div></aside></div>
   </section>;
 }

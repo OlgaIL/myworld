@@ -5,6 +5,7 @@ import { canShowGuestDocumentSaveCta } from "../utils/guestSaveCta";
 import DocumentResult from "./DocumentResult";
 import GuestDocumentSaveCta from "./GuestDocumentSaveCta";
 import HourglassIcon from "./HourglassIcon";
+import UploadPreviewActivity from "./UploadPreviewActivity";
 import { trackGoal, trackGoalOnce } from "../services/analytics";
 
 function PostAuthNextStep({ userId, processingOrdinal, onProcessAnother }) {
@@ -101,7 +102,7 @@ function DocumentPage({
   onTextVariantReady,
   textOverride,
   sideFooter,
-  previewBusy = false
+  previewPhase
 }) {
   if (!photo || !info) {
     return (
@@ -255,7 +256,7 @@ function DocumentPage({
             }}
           >
             <img src={photo.url} alt="" />
-            {previewBusy && <span className="gallery__upload-overlay"><span className="gallery__upload-spinner" aria-hidden="true"/></span>}
+            <UploadPreviewActivity phase={previewPhase} hasPhoto={Boolean(photo.url)} />
             <span className="document-page__preview-zoom" aria-hidden="true">
               <ZoomIcon />
             </span>

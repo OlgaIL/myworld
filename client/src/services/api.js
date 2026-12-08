@@ -89,11 +89,12 @@ export function setGuestDocumentCorrectionApplied(documentId, correctionId, appl
 }
 
 export function uploadGuestPhoto(file, options = {}) {
-  const { onProgress, replaceDocumentId, uploadAttemptId = "", onDiagnostic } = options;
+  const { onProgress, onUploadComplete, replaceDocumentId, uploadAttemptId = "", onDiagnostic } = options;
   const formData = new FormData();
   formData.append("photo", file);
   const startedAt = Date.now();
   let progressLogged = false;
+  let uploadComplete = false;
 
   if (replaceDocumentId) {
     formData.append("replaceDocumentId", replaceDocumentId);
@@ -124,6 +125,10 @@ export function uploadGuestPhoto(file, options = {}) {
         if (onProgress && progressEvent.total) {
           const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
           onProgress(percent);
+        }
+        if (!uploadComplete && progressEvent.total > 0 && progressEvent.loaded >= progressEvent.total) {
+          uploadComplete = true;
+          onUploadComplete?.();
         }
       }
     })
