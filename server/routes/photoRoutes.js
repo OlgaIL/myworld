@@ -27,9 +27,9 @@ import { getProcessingGuardError, getUserProductAccess, mapPhotoInfo } from "../
 import { buildRecognizedResult, canRetryStoredEnrichment } from "../services/partialProcessingService.js";
 import { withAccountOperation } from "../services/accountOperationLocks.js";
 import { deletePhotosForUser } from "../services/photoDeletionService.js";
-import { extractDocumentTables, photoWithTableDetection, photoWithTableHeaderRows } from "../services/documentTableService.js";
+import { extractDocumentTables, photoWithTableHeaderRows } from "../services/documentTableService.js";
 import { isTableSuspected } from "../utils/tableDetection.js";
-import { enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout } from "../services/ocrLayoutService.js";
+import { enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout, withCachedTableDetection } from "../services/ocrLayoutService.js";
 import { tableFailurePolicy } from "../utils/tableFailurePolicy.js";
 import { findUserById, mapUserForSession } from "../repositories/usersRepository.js";
 
@@ -220,7 +220,7 @@ router.get("/api/photos/:id/info", requireAuthenticatedUser, async (req, res) =>
       return res.status(404).json({ error: "Photo not found" });
     }
 
-    res.json(mapPhotoInfo(await photoWithTableDetection(photo)));
+    res.json(mapPhotoInfo(await withCachedTableDetection(photo)));
   } catch (error) {
     console.error("Photo info error:", error);
     res.status(500).json({ error: "PHOTO_INFO_FAILED" });
@@ -230,7 +230,8 @@ router.get("/api/photos/:id/info", requireAuthenticatedUser, async (req, res) =>
 router.get("/api/photos/:id/tables", requireAuthenticatedUser, async (req, res) => {
   const photo = await findPhotoByFilenameAndUser(req.params.id, req.user.id);
   if (!photo) return res.status(404).json({ error: "PHOTO_NOT_FOUND" });
-  return res.json(mapPhotoInfo(await photoWithTableHeaderRows(photo), { includeTableContent: true }));
+  const detected = await withCachedTableDetection(photo);
+  return res.json(mapPhotoInfo(await photoWithTableHeaderRows(detected), { includeTableContent: true }));
 });
 
 router.post("/api/photos/:id/tables", requireAuthenticatedUser, withAccountOperation(async (req, res) => {
@@ -240,7 +241,7 @@ router.post("/api/photos/:id/tables", requireAuthenticatedUser, withAccountOpera
   if (photo.status !== "processed") return res.status(409).json({
     error: "TABLE_DOCUMENT_NOT_READY", info: mapPhotoInfo(photo)
   });
-  if (!isTableSuspected(await photoWithTableDetection(photo))) {
+  if (!isTableSuspected(await withCachedTableDetection(photo))) {
     return res.status(409).json({ error: "TABLE_NOT_DETECTED" });
   }
   const client = await getPool().connect();
@@ -324,7 +325,7 @@ router.post("/api/photos/:id/tables", requireAuthenticatedUser, withAccountOpera
       catch { console.error("[table-attempt] result write failed"); }
       throw error;
     }
-    return res.json(mapPhotoInfo(updated, { includeTableContent: true }));
+    return res.json(mapPhotoInfo(await withCachedTableDetection(updated), { includeTableContent: true }));
   } finally {
     let discarded = false;
     if (locked) {

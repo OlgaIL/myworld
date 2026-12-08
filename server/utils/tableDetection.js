@@ -1,3 +1,5 @@
+import { hasBorderlessTableEvidence } from "./borderlessTable.js";
+
 const HEADER_HINTS = [
   /наименован/u, /показател/u, /вид\s+услуг/u, /ед\.?\s*изм/u,
   /единиц/u, /норматив/u, /потреблен/u, /тариф/u, /начислен/u,
@@ -33,9 +35,10 @@ export function hasCoordinateRequisiteTable(content) {
 }
 
 // These signals unlock a reviewable extraction attempt, not an invented table.
-export function isTableSuspected(photo) {
-  if (hasCoordinateRequisiteTable(photo?.formatted_content)) return false;
-  return Boolean(photo?.has_table || photo?.table_status === "ready"
-    || /(?:^|\n)\s*таблица\s*\d{1,3}\s*[—–-]\s*\S/imu.test(String(photo?.ocr_text || ""))
-    || hasUncaptionedTable(photo?.ocr_text));
+export function isTableSuspected(document, verifiedLayout) {
+  if (hasCoordinateRequisiteTable(document?.formatted_content)) return false;
+  return Boolean(document?.has_table || document?.table_status === "ready"
+    || /(?:^|\n)\s*таблица\s*\d{1,3}\s*[—–-]\s*\S/imu.test(String(document?.ocr_text || ""))
+    || hasUncaptionedTable(document?.ocr_text)
+    || (verifiedLayout && verifiedLayout.text === document?.ocr_text && hasBorderlessTableEvidence(verifiedLayout)));
 }

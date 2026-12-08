@@ -9,8 +9,7 @@ import { validateTableSources } from "../utils/tableAnchors.js";
 import { matchesOcrLayout } from "../utils/ocrLayout.js";
 import { loadPhotoOcrLayout } from "./ocrLayoutService.js";
 import { extractGoogleOcrResult, readGoogleOcrImage } from "./ocrService.js";
-import { findBorderlessValueTable, hasBorderlessTableEvidence } from "../utils/borderlessTable.js";
-import { hasCoordinateRequisiteTable, isTableSuspected } from "../utils/tableDetection.js";
+import { findBorderlessValueTable } from "../utils/borderlessTable.js";
 import { providerRetryAfter } from "../utils/tableFailurePolicy.js";
 import { locateTableLayouts, tableSourceRanges } from "../utils/tableLayout.js";
 import { analyzeTableFailure, tableRepairInstruction } from "../utils/tableFailureAnalysis.js";
@@ -223,20 +222,6 @@ export function tablesToContent(tables) {
       ...(table.tablePart !== undefined ? { tablePart: table.tablePart } : {}),
       ...(table.unverifiedCells?.length ? { unverifiedCells:table.unverifiedCells } : {}), headers: table.headers, rows: table.rows }
   ]) };
-}
-
-export async function photoWithTableDetection(photo, {
-  loadLayout = loadPhotoOcrLayout, resolveImage = (source) => managedFile(source, ["legacy", "users"])
-} = {}) {
-  if (photo.status !== "processed" || isTableSuspected(photo) || hasCoordinateRequisiteTable(photo.formatted_content)) return photo;
-  try {
-    const layout = await loadLayout(photo);
-    if (hasBorderlessTableEvidence(layout)
-      && matchesOcrLayout(layout, await fs.readFile(await resolveImage(photo.storage_path)))) {
-      return { ...photo, has_table: true };
-    }
-  } catch { /* Leave unavailable cached evidence out of the discovery decision. */ }
-  return photo;
 }
 
 async function readTableCellCrop(image, layout, box) {

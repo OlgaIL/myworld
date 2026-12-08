@@ -60,6 +60,14 @@ test("plain and HTML clipboard preserve the same case-sensitive table values", (
   assert.match(html, />object\.value<\/td>/);
 });
 
+test("HTML copying keeps line breaks within the same table cell", () => {
+  const html = getFormattedHtml({ blocks: [
+    { type: "table", headers: ["Показатель\nЕдиница", "Результат"], rows: [["Название", "5\r\nНорма < 10"]] }
+  ] });
+  assert.match(html, /<th[^>]*>Показатель<br>Единица<\/th>/u);
+  assert.match(html, /<td[^>]*>5<br>Норма &lt; 10<\/td>/u);
+});
+
 test("one clipboard item carries the selected improved text and its HTML together", async () => {
   let written;
   const environment = {

@@ -6,6 +6,8 @@ import { enrichWithPipeline, recognizeWithPipeline } from "./processingPipelineS
 import { isRequisiteLayoutEnabled } from "./requisiteProcessingService.js";
 import { isStatementHeadingOrderEnabled } from "./statementHeadingPreviewService.js";
 import { isTimewebWorksheetEnabled } from "../config/timeweb.js";
+import { managedFile } from "./guestStorageFiles.js";
+import { hasCoordinateRequisiteTable, isTableSuspected } from "../utils/tableDetection.js";
 
 export async function loadVerifiedOcrLayout(document, {
   guest = false, runQuery = query, readImage = fs.readFile, acceptLayout
@@ -23,6 +25,20 @@ export async function loadVerifiedOcrLayout(document, {
     if (!layout || (acceptLayout && !acceptLayout(layout))) return null;
     return matchesOcrLayout(layout, await readImage(document.storage_path)) ? layout : null;
   } catch { return null; }
+}
+
+// Older records may have verified coordinates but no table flag from processing.
+export async function withCachedTableDetection(document, {
+  guest = false, runQuery = query,
+  readImage = async source => fs.readFile(await managedFile(source, guest ? ["guests", "legacy"] : ["users", "legacy"]))
+} = {}) {
+  if (document.status !== "processed" || isTableSuspected(document)
+    || hasCoordinateRequisiteTable(document.formatted_content)) return document;
+  const layout = await loadVerifiedOcrLayout(document, {
+    guest, runQuery, readImage,
+    acceptLayout: candidate => isTableSuspected(document, candidate)
+  });
+  return layout ? { ...document, has_table: true } : document;
 }
 
 // Retrying formatting must only read an existing, owned cache: never invoke OCR.
@@ -54,12 +70,15 @@ export async function recognizeVerifiedOcr(imagePath, pipeline, {
 }
 
 // Callers pass layouts from verified capture or the verified retry cache.
-export function enrichWithVerifiedOcrLayout(text, pipeline, {
+export async function enrichWithVerifiedOcrLayout(text, pipeline, {
   layout = null, trigger, persistMetrics, sourceImage, enrich = enrichWithPipeline
 } = {}) {
-  return enrich(text, pipeline, {
+  const result = await enrich(text, pipeline, {
     layout, layoutVerified: Boolean(layout), trigger, persistMetrics, ...(sourceImage ? { sourceImage } : {})
   });
+  if (result.error || result.hasTable) return result;
+  const hasTable = isTableSuspected({ ocr_text: text, formatted_content: result.formattedContent }, layout);
+  return hasTable ? { ...result, hasTable } : result;
 }
 
 // Persist immediately after OCR, before the text LLM. A failed enrichment/restart

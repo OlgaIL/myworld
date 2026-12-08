@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { createOcrReviewService, mapOcrReviewResult } from "../services/ocrReviewService.js";
 import { mapPhotoInfo } from "../utils/photos.js";
+import { buildGoogleOcrLayout } from "../utils/ocrLayout.js";
 
 test("the same model result produces the same public document as the normal photo mapper", () => {
   const content = { blocks: [{ type: "paragraph", text: "fixed word" }] };
@@ -33,13 +34,24 @@ test("review uses shared pipeline services without persisting metrics or documen
     await fs.writeFile(path.join(datasetDirectory, "one.png"), "synthetic image");
     await fs.writeFile(path.join(directory, "outside.png"), "outside image");
     await fs.writeFile(manifestPath, JSON.stringify({ version: 1, cases: [{ id: "one", image: "one.png" }] }));
+    const text = "Synthetic text longer than ten characters";
+    const word = (description, x, y) => ({
+      description, boundingPoly: { vertices: [
+        { x, y }, { x: x + 40, y }, { x: x + 40, y: y + 12 }, { x, y: y + 12 }
+      ] }
+    });
+    const layout = buildGoogleOcrLayout({
+      fullTextAnnotation: { pages: [{ width: 1000, height: 400 }] },
+      textAnnotations: [{ description: text }, ...["Первый", "Второй", "Третий", "Четвёртый", "Пятый"]
+        .flatMap((label, index) => [word(label, 30, 30 + index * 35), word("5", 870, 30 + index * 35)])]
+    }, Buffer.from("synthetic image"), text);
     let recognized = 0, enriched = 0, tables = 0;
     const service = createOcrReviewService({ manifestPath,
       getPipeline: (_user, { audience }) => ({ audience, pipeline: "standard", ocrProvider: "google", aiProvider: "yandex" }),
-      async recognize() { recognized++; return "Synthetic text longer than ten characters"; },
+      async recognize() { recognized++; return { text, layout }; },
       async enrich(_text, _pipeline, options) {
         enriched++; await options.persistMetrics("must not write to the database");
-        return { cleanText: "Result", hasTable: true, formattedContent: { blocks: [{ type: "paragraph", text: "Result" }] } };
+        return { cleanText: "Result", hasTable: false, formattedContent: { blocks: [{ type: "paragraph", text: "Result" }] } };
       },
       async extractTables(photo, options) {
         tables++; assert.equal(await options.resolveImage(photo.storage_path), path.join(datasetDirectory, "one.png"));
@@ -51,7 +63,9 @@ test("review uses shared pipeline services without persisting metrics or documen
     assert.equal(result.pipeline.audience, "paid");
     assert.equal(result.info.hasTable, true);
     assert.equal((await service.tables("one", result.info)).tableStatus, "ready");
-    assert.deepEqual([recognized, enriched, tables], [1, 1, 1]);
+    assert.equal((await service.process("one", "guest")).info.hasTable, true);
+    assert.equal((await service.process("one", "free")).info.hasTable, true);
+    assert.deepEqual([recognized, enriched, tables], [3, 3, 1]);
     const fastService = createOcrReviewService({ manifestPath,
       getPipeline: () => ({ pipeline: "fast", ocrProvider: "openai", aiProvider: "openai" }),
       async processImage() { return { ocrText: "Original image OCR", cleanText: "Edited text",

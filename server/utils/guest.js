@@ -1,5 +1,6 @@
 import { GUEST_DOCUMENT_LIMIT, GUEST_DOCUMENT_TTL_HOURS } from "../config/env.js";
 import { formatAiNotesForDisplay } from "./aiNotes.js";
+import { isTableSuspected } from "./tableDetection.js";
 import { arePlainParagraphsIdentical, canAssessFormattedDuplicate, promoteDocumentTitle } from "../../shared/formattedVariantRules.mjs";
 import {
   getEffectiveTextContent,
@@ -43,8 +44,9 @@ export function mapGuestDocumentInfo(document) {
   const corrections = getStoredTextCorrections(document.corrections);
   const effective = getEffectiveTextContent(storedContent, corrections);
   const cleanText = effective.cleanText || document.clean_text || "";
+  const hasTable = isTableSuspected(document);
   const formattedIsRedundant = canAssessFormattedDuplicate({
-    status: document.status, hasTable: document.has_table,
+    status: document.status, hasTable,
     tableStatus: document.table_status, tableContent: document.table_content
   }) && arePlainParagraphsIdentical(
     promoteDocumentTitle(effective.formattedContent, document.title), cleanText || document.ocr_text || ""
@@ -67,7 +69,7 @@ export function mapGuestDocumentInfo(document) {
     notes: formatAiNotesForDisplay(document.ai_notes),
     formattedContent: null,
     formattedIsRedundant,
-    hasTable: Boolean(document.has_table),
+    hasTable,
     hasFormulas: Boolean(document.has_formulas),
     hasRecognitionErrors: Boolean(document.has_recognition_errors),
     corrections: toPublicTextCorrections(corrections),

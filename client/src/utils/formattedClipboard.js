@@ -7,6 +7,10 @@ function escapeHtml(value) {
   })[character]);
 }
 
+function htmlWithLineBreaks(value) {
+  return escapeHtml(value).replace(/\r\n?|\n/g, "<br>");
+}
+
 export function getFormattedText(content) {
   return (content?.blocks || []).map((block) => {
     if (block.type === "table") {
@@ -36,7 +40,7 @@ export function getFormattedHtml(content) {
   const blocks = nestFormattedLists(content?.blocks).map((block) => {
     if (block.type === "table") {
       const compact=block.headers.length>4;
-      const cell = (tag, value, attributes="") => `<${tag}${attributes} style="border:1px solid #777;padding:${compact?'4px 6px':'6px 8px'};text-align:${tag==='th'?'center':'left'};vertical-align:middle;">${escapeHtml(value)}</${tag}>`;
+      const cell = (tag, value, attributes="") => `<${tag}${attributes} style="border:1px solid #777;padding:${compact?'4px 6px':'6px 8px'};text-align:${tag==='th'?'center':'left'};vertical-align:middle;">${htmlWithLineBreaks(value)}</${tag}>`;
       const headers = getTableHeaderRows(block).map(row=>`<tr>${row.map(header=>cell("th",header.text,
         ` colspan="${header.colSpan}" rowspan="${header.rowSpan}" scope="${header.colSpan>1?'colgroup':'col'}"`)).join("")}</tr>`).join("");
       const rows = block.rows.map((row) => `<tr>${row.map((value) => cell("td", value)).join("")}</tr>`).join("");
@@ -46,7 +50,7 @@ export function getFormattedHtml(content) {
       return listHtml(block);
     }
     const tag = block.type === "heading" ? "h3" : "p";
-    const text = escapeHtml(formatFormattedLine(block.text)).replace(/\r\n?|\n/g, "<br>");
+    const text = htmlWithLineBreaks(formatFormattedLine(block.text));
     return `<${tag}>${text}</${tag}>`;
   }).join("\n");
   return `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${blocks}</body></html>`;

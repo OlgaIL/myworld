@@ -170,23 +170,28 @@ function FormattedContent({ content, highlightedText }) {
         if (block.type === "table") {
           const headerRows = getTableHeaderRows(block);
           return (
-            <div className="document-page__table-scroll" key={`${block.type}-${index}`}>
-              <table className={`${block.headers.length > 4 ? "document-page__table--compact" : ""} ${headerRows.length > 1 ? "document-page__table--grouped" : ""}`.trim() || undefined}>
-                <thead>{headerRows.map((row,rowIndex)=><tr key={rowIndex}>{row.map(cell=>(
-                  <th scope={cell.colSpan>1?"colgroup":"col"} colSpan={cell.colSpan} rowSpan={cell.rowSpan}
-                    key={cell.col}>{renderHighlightedText(cell.text, highlightedText)}</th>
-                ))}</tr>)}</thead>
-                <tbody>{block.rows.map((row, rowIndex) => (
-                  <tr key={rowIndex}>{row.map((cell, cellIndex) => (
-                    <td key={cellIndex}
-                      className={block.unverifiedCells?.some(cell=>cell.row===rowIndex&&cell.col===cellIndex)?"document-page__cell-review":undefined}
-                      title={block.unverifiedCells?.find(review=>review.row===rowIndex&&review.col===cellIndex)?.reason
-                        || (block.unverifiedCells?.some(cell=>cell.row===rowIndex&&cell.col===cellIndex)?"Сверьте эту ячейку с фото":undefined)}
-                    >{renderHighlightedText(cell, highlightedText)}</td>
-                  ))}</tr>
-                ))}</tbody>
-              </table>
-            </div>
+            <figure className="document-page__table-figure" key={`${block.type}-${index}`}>
+              <div className="document-page__table-scroll">
+                <table className={`${block.headers.length > 4 ? "document-page__table--compact" : ""} ${headerRows.length > 1 ? "document-page__table--grouped" : ""}`.trim() || undefined}>
+                  <thead>{headerRows.map((row,rowIndex)=><tr key={rowIndex}>{row.map(cell=>(
+                    <th scope={cell.colSpan>1?"colgroup":"col"} colSpan={cell.colSpan} rowSpan={cell.rowSpan}
+                      key={cell.col}>{renderHighlightedText(cell.text, highlightedText)}</th>
+                  ))}</tr>)}</thead>
+                  <tbody>{block.rows.map((row, rowIndex) => (
+                    <tr key={rowIndex}>{row.map((cell, cellIndex) => (
+                      <td key={cellIndex}
+                        className={block.unverifiedCells?.some(cell=>cell.row===rowIndex&&cell.col===cellIndex)?"document-page__cell-review":undefined}
+                        title={block.unverifiedCells?.find(review=>review.row===rowIndex&&review.col===cellIndex)?.reason
+                          || (block.unverifiedCells?.some(cell=>cell.row===rowIndex&&cell.col===cellIndex)?"Сверьте эту ячейку с фото":undefined)}
+                      >{renderHighlightedText(cell, highlightedText)}</td>
+                    ))}</tr>
+                  ))}</tbody>
+                </table>
+              </div>
+              {Boolean(block.unverifiedCells?.length) && (
+                <figcaption className="document-page__table-review-note">Выделенные ячейки требуют сверки с фото.</figcaption>
+              )}
+            </figure>
           );
         }
         if (block.type === "heading") {
@@ -326,7 +331,6 @@ function DocumentTextVariants({
   const tableDocumentUnavailable = Boolean(enrichmentPending)
     || info?.status !== "processed";
   const tableReady = !tableDocumentUnavailable && currentTableInfo?.tableStatus === "ready" && Boolean(tableContent?.blocks.length);
-  const tableNeedsReview = tableReady && tableContent.blocks.some(block=>block.unverifiedCells?.length);
   const tableAttempts = getTableAttemptState(currentTableInfo);
   const [, refreshRetryTime] = useState(0);
   useEffect(() => {
@@ -486,7 +490,6 @@ function DocumentTextVariants({
         <div className="document-page__table-panel">
           {tableReady ? (
             <>
-              {tableNeedsReview && <p className="document-page__table-review-note" role="status">Выделенные ячейки требуют сверки с фото.</p>}
               <div className="document-page__text-body">
                 <FormattedContent content={tableContent} highlightedText="" />
                 <CopyButton
@@ -551,7 +554,6 @@ function DocumentTextVariants({
         </div>
       ) : activeVariant.formatted ? (
         <div className="document-page__formatted">
-          {tableNeedsReview && formattedMerge.merged && <p className="document-page__table-review-note" role="status">Выделенные ячейки требуют сверки с фото.</p>}
           {tableReady && !formattedMerge.merged && !baseFormattedContent?.blocks.some((block) => block.type === "table") && (
             <p className="document-page__table-message">{baseFormattedContent?.blocks.some((block) => block.type === "table_source")
               ? "Таблицы доступны во вкладке «Таблицы», но не появились в оформленном тексте. Попробуйте загрузить документ заново."

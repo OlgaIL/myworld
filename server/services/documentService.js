@@ -3,6 +3,7 @@ import { query, withTransaction } from "../db/index.js";
 import { DOCUMENT_PAGE_LIMIT } from "../config/documentLimits.js";
 import { loadDocuments, loadDocumentActivity, lockDocumentRows, createDocumentForPage, resolveDocumentLocation } from "../repositories/documentsRepository.js";
 import { mapPhotoInfo } from "../utils/photos.js";
+import { withCachedTableDetection } from "./ocrLayoutService.js";
 
 export class DocumentError extends Error {
   constructor(code, status = 409) { super(code); this.code = code; this.status = status; }
@@ -70,7 +71,10 @@ export async function listDocuments(userId) {
 export async function getDocument(userId, id) {
   id = documentId(id);
   const row = (await loadDocuments(userId, [id]))[0];
-  if (row) return mapDocument(row, { detail: true });
+  if (row) {
+    const pages = await Promise.all((row.pages || []).map(page => withCachedTableDetection(page)));
+    return mapDocument({ ...row, pages }, { detail: true });
+  }
   const location = await resolveDocumentLocation(userId, { documentId: id });
   if (!location) throw documentRefusal("DOCUMENT_NOT_FOUND", 404);
   return { ...await getDocument(userId, location.document_id), redirectedFrom: id, anchorPageId: String(location.photo_id) };
