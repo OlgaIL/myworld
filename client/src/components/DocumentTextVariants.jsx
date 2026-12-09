@@ -21,6 +21,15 @@ const defaultTableApi = { get: getDocumentTables, restore: restoreDocumentTables
 const tableLimitMessage = `Вы использовали все ${TABLE_TRIAL_LIMIT} бесплатные сборки таблиц.`;
 const tablePackageMessage = "Чтобы собирать новые таблицы, пополните пакет обработок.";
 
+function DocumentLoginPrompt({ message, authProviders, onProviderLogin }) {
+  return (
+    <div className="document-page__format-login">
+      <p>{message}</p>
+      <AuthProviderButtons providers={authProviders} onProviderLogin={onProviderLogin} compact />
+    </div>
+  );
+}
+
 function TableLoginPrompt({ authProviders, onProviderLogin }) {
   const [showProviders, setShowProviders] = useState(false);
   const providersId = useId();
@@ -600,10 +609,11 @@ function DocumentTextVariants({
               <p>{getAiUnavailableMessage(info?.error)}</p>
             </div>
           ) : (
-            <div className="document-page__format-login">
-              <p>Оформленный вариант доступен после входа.</p>
-              <AuthProviderButtons providers={authProviders} onProviderLogin={onProviderLogin} compact />
-            </div>
+            <DocumentLoginPrompt
+              message="Оформленный вариант доступен после входа."
+              authProviders={authProviders}
+              onProviderLogin={onProviderLogin}
+            />
           )}
         </div>
       ) : (
