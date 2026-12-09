@@ -6,18 +6,10 @@
 .table-promo-faq h3 { margin: 0 0 6px; font-size: 18px; }
 .table-promo-faq p { margin: 0; max-width: 760px; line-height: 1.6; }
 .feature-page .landing-button--primary {
-  border-color: #c8cfda;
-  background: #fff;
-  color: #344054 !important;
   font-weight: 600;
 }
 .feature-page .landing-button--primary:hover {
-  border-color: #8e99aa;
-  background: #f8fafc;
-}
-.feature-page .landing-button--primary:focus-visible {
-  outline: 2px solid #98a2b3;
-  outline-offset: 3px;
+  background: color-mix(in srgb, var(--logo-accent-color), white 7%);
 }
 .landing-page #faq>.landing-section__heading{margin-bottom:32px}
 .batch-promo-actions{display:flex;flex-direction:column;align-items:flex-start;gap:16px}
