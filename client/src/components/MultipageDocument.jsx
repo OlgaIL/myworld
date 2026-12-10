@@ -16,7 +16,7 @@ import { PHOTO_FILE_ACCEPT } from "../constants/photoUpload";
 import { documentUploadView } from "../utils/documentUploadProgress";
 import { processingBalance, processSavedPhotosInOrder } from "../utils/processingBudget";
 import { DocumentUploadProgress, PendingDocumentPage } from "./DocumentUploadProgress";
-import "./MultipageDocument.css";
+import DocumentScreenStyles from "./DocumentScreenStyles";
 
 const pageCount=n=>`${n} ${n%100>=11&&n%100<=14?"страниц":n%10===1?"страница":[2,3,4].includes(n%10)?"страницы":"страниц"}`;
 export function CopyAllButton({disabled,label="Скопировать всё",copied=false,onClick}) {
@@ -236,6 +236,7 @@ export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPh
       </div></div>
     </main>;
   return <div data-multipage-preview className={rows.length>1?"multipage-document--navigable":undefined} ref={pageRoot}>
+    <DocumentScreenStyles />
     {content}
     {singleLayout&&blockedHint&&<p id="document-upload-blocked" className="document-page multipage-document__message">{blockedHint}</p>}
     {fab}<input ref={input} className="upload-input" type="file" accept={PHOTO_FILE_ACCEPT} multiple onChange={event=>upload.handleUpload(event,inputContext.current)}/>

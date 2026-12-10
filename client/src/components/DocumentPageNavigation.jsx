@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import "./DocumentPageNavigation.css";
 
 export default function DocumentPageNavigation({pages}) {
   const navigation=useRef(null),numbers=useRef(null);

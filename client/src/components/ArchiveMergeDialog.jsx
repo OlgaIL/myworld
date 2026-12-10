@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import DocumentActionDialog from "./DocumentActionDialog";
 import { mergeDocuments, documentErrorMessage } from "../services/documentsApi";
-import "./MultipageDocument.css";
 import { DOCUMENT_PAGE_LIMIT } from "../../../shared/documentLimits.mjs";
 
 export default function ArchiveMergeDialog({selection,onClose,onMerged}) {

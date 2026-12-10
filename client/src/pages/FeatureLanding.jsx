@@ -6,9 +6,9 @@ import TableResultExample from "../components/TableResultExample";
 import BatchPromoActions from "../components/BatchPromoActions";
 import FeatureExamplePhoto from "../components/FeatureExamplePhoto";
 import UploadActionIcon from "../components/UploadActionIcon";
+import DocumentScreenStyles from "../components/DocumentScreenStyles";
 import { captureAcquisitionContext } from "../services/analytics";
 import { TABLE_UPLOAD_PATH } from "../utils/tableFlow";
-import "./FeatureLanding.css";
 
 export function FeatureHeader() {
   return <header className="landing-header"><Link className="landing-logo" to="/">Word2you <span>Записи</span></Link><nav className="landing-nav" aria-label="Возможности Word2you"><Link to="/about">О проекте</Link><Link to="/photo-to-text">Фото в текст</Link><Link to="/handwriting-to-text">Рукописный текст</Link><Link to="/batch-photo-to-text">Несколько фото</Link><Link to="/table-from-photo">Таблицы</Link></nav></header>;
@@ -47,6 +47,7 @@ export function FeatureExampleArrow() {
 export function FeatureExampleResult({ label, title, children }) {
   return (
     <figure className="handwriting-showcase__stage">
+      <DocumentScreenStyles />
       <figcaption>{label}</figcaption>
       <div className="feature-example__record">
         {title && <div className="feature-example__record-title">{title}</div>}

@@ -1,6 +1,7 @@
 import { getAiUnavailableMessage, getTextQualityMeta } from "../constants/documentStatuses";
 import { getDocumentDisplayTitle } from "../utils/documentTitle";
 import DocumentTextVariants, { CopyButton } from "./DocumentTextVariants";
+import DocumentScreenStyles from "./DocumentScreenStyles";
 
 export default function DocumentResult({
   info, embedded = false, copiedMap, onCopy, retryAction, textOverride, ...variantProps
@@ -10,6 +11,7 @@ export default function DocumentResult({
 
   return (
     <>
+      <DocumentScreenStyles />
       {!embedded && (
         <>
           <div className="document-page__field">

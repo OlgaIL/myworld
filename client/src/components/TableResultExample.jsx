@@ -1,6 +1,5 @@
 import { useState } from "react";
 import ImageLightbox from "./ImageLightbox";
-import "./TableResultExample.css";
 
 const previews = [
   {

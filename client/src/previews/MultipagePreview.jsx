@@ -11,8 +11,7 @@ import DocumentPageNavigation from "../components/DocumentPageNavigation.jsx";
 import MultipageDocument from "../components/MultipageDocument.jsx";
 import { getPhotoStatusMeta } from "../constants/documentStatuses.js";
 import "../index.css";
-import "../components/ArchiveBulkActions.css";
-import "../components/MultipageDocument.css";
+import "../pages/CabinetScreen.css";
 
 const user = { displayName: "Учебный профиль", recordLimit: 5, totalRemaining: 3 };
 const uploadPreview={pageLimit:25,uploading:true,session:{mode:"group",active:true,items:Array.from({length:4},(_,index)=>({itemId:`preview-${index+1}`,ordinal:index+1,phase:index?"queued":"preparing"}))}};

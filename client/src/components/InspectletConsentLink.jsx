@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from "react";
 import { INSPECTLET_CONSENT_EVENT, INSPECTLET_CONSENT_KEY, inspectletController } from "../services/inspectlet";
-import "./InspectletConsentLink.css";
 
 function readConsent() {
   try { return window.localStorage.getItem(INSPECTLET_CONSENT_KEY) === "granted"; }

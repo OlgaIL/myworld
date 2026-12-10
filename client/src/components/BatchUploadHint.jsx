@@ -1,6 +1,5 @@
 import { Link } from "react-router-dom";
 import { getProcessingPackageOffer } from "../utils/packageOffer";
-import "./BatchUploadHint.css";
 
 function BatchUploadHint({ user }) {
   if (!user) return null;

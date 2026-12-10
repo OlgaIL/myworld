@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import DocumentActionDialog from "../../src/components/DocumentActionDialog";
 import "../../src/index.css";
-import "../../src/components/MultipageDocument.css";
+import "../../src/pages/CabinetScreen.css";
 
 export default function ArchivePickerCheck(){
   const [open,setOpen]=useState(true),[selected,setSelected]=useState([]);

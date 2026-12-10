@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import "./ArchiveBulkActions.css";
 
 export default function DocumentActionDialog({title,children,onClose,footer,busy=false,scrollBody=false,bodyLabel="Список документов из архива"}) {
   const ref=useRef(null);

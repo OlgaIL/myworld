@@ -6,7 +6,6 @@ import Gallery from "./Gallery";
 import ProcessingPackageOffer from "./ProcessingPackageOffer";
 import BatchUploadHint from "./BatchUploadHint";
 import UploadActionIcon from "./UploadActionIcon";
-import "./CabinetHome.css";
 
 function PlusIcon() {
   return (

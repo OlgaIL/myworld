@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { uploadCountsLabel, uploadPageLabel } from "../utils/documentUploadProgress";
 import UploadPreviewActivity from "./UploadPreviewActivity";
-import "./DocumentUploadProgress.css";
 
 export function DocumentUploadProgress({view, compact=false}) {
   const [now,setNow]=useState(Date.now);

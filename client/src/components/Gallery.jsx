@@ -3,7 +3,6 @@ import PhotoCard from "./PhotoCard";
 import { getPhotoInfo } from "../services/api";
 import { useArchiveDeletion } from "../hooks/useArchiveDeletion";
 import ArchiveDeleteDialog from "./ArchiveDeleteDialog";
-import "./ArchiveBulkActions.css";
 
 function getPhotoListInfo(photo) {
   if (!photo?.status) {

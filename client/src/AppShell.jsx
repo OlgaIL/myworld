@@ -15,6 +15,7 @@ import useDialogViewport from "./hooks/useDialogViewport";
 const AdminPage = lazy(() => import("./pages/AdminPage"));
 const OcrReviewPage = lazy(() => import("./pages/OcrReviewPage"));
 const AccountPage = lazy(() => import("./pages/AccountPage"));
+const PublicScreenStyles = lazy(() => import("./pages/PublicScreenStyles"));
 const AboutPage = lazy(() => import("./pages/AboutPage"));
 const ConsentPage = lazy(() => import("./pages/ConsentPage"));
 const PackagesPage = lazy(() => import("./pages/PackagesPage"));
@@ -57,6 +58,7 @@ export default function AppShell() {
         </Route>
         <Route element={
           <Suspense fallback={<PageLoadingStatus />}>
+            <PublicScreenStyles />
             <PromoNavigationScroll />
             <Outlet />
           </Suspense>
@@ -79,6 +81,7 @@ export default function AppShell() {
           element={
             <AuthProvider>
               <Suspense fallback={<PageLoadingStatus />}>
+                <PublicScreenStyles />
                 <AccountPage />
               </Suspense>
             </AuthProvider>

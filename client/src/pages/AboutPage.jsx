@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import ImageLightbox from "../components/ImageLightbox";
 import PageFooter from "../components/PageFooter";
 import { PUBLIC_PAGE_SEO, SITE_ORIGIN } from "../publicPageSeo";
-import "./FeatureLanding.css";
 import { usePublicLimits } from "../contexts/PublicLimitsContext";
 import { guestAllowanceText, processingCountText } from "../utils/publicLimits";
 

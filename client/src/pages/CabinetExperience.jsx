@@ -20,6 +20,7 @@ import { clearPendingGuestResult, getPendingGuestResult } from "../utils/guestRe
 import { clearPendingImprovementDocument, getPendingImprovementDocument } from "../utils/improvementRequestHandoff";
 import { getPendingTableRestore, hasTableIntent } from "../utils/tableFlow";
 import { uploadPageLabel } from "../utils/documentUploadProgress";
+import cabinetStyles from "./CabinetScreen.css?inline";
 
 const DocumentPage = lazy(() => import("../components/DocumentPage"));
 const MultipageDocument = lazy(() => import("../components/MultipageDocument"));
@@ -294,6 +295,7 @@ export default function CabinetExperience({
 
   return (
     <>
+      <style href="word2you-cabinet" precedence="screen">{cabinetStyles}</style>
       {(documentsError||documentUpload.error)&&<p className="document-improvement__error" role="alert">{documentsError||documentUpload.error}</p>}
       {documentName ? (
         <Suspense fallback={<DocumentPageLoading onBack={closeDocument} />}>

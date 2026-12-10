@@ -16,7 +16,7 @@ import {
   rememberCopyButtonUse
 } from "../utils/copyGuide";
 import AuthProviderButtons from "./AuthProviderButtons";
-import "./DocumentTextVariants.css";
+import DocumentScreenStyles from "./DocumentScreenStyles";
 const defaultTableApi = { get: getDocumentTables, restore: restoreDocumentTables };
 const tableLimitMessage = `Вы использовали все ${TABLE_TRIAL_LIMIT} бесплатные сборки таблиц.`;
 const tablePackageMessage = "Чтобы собирать новые таблицы, пополните пакет обработок.";
@@ -484,6 +484,7 @@ function DocumentTextVariants({
 
   return (
     <section className="document-page__text">
+      <DocumentScreenStyles />
       {variants.length > 1 && (
         <div className="document-page__text-tabs" role="tablist" aria-label="Варианты текста">
           {variants.map((variant) => (

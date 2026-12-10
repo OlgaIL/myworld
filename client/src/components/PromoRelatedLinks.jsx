@@ -1,5 +1,4 @@
 import { Link, useLocation } from "react-router-dom";
-import "./PromoRelatedLinks.css";
 
 const pages = [
   { path: "/photo-to-text", label: "Распознать текст с фото" },

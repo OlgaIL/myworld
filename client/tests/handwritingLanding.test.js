@@ -19,7 +19,8 @@ import {
 const landingSource = readFileSync(new URL("../src/pages/HandwritingToTextLanding.jsx", import.meta.url), "utf8");
 const mainSource = readFileSync(new URL("../src/AppShell.jsx", import.meta.url), "utf8");
 const photoLandingSource = readFileSync(new URL("../src/pages/PhotoToTextLanding.jsx", import.meta.url), "utf8");
-const styles = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+const styles = ["../src/index.css", "../src/pages/PublicScreen.css"]
+  .map(file => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
 const compactLandingSource = landingSource.replace(/\s+/g, " ");
 
 function createStorage() {

@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { CopyAllButton } from "../../src/components/MultipageDocument";
 import { useCopyFeedback } from "../../src/hooks/useCopyFeedback";
 import "../../src/index.css";
+import "../../src/components/MultipageDocument.css";
 
 export default function CopyFeedbackCheck(){
   const {copiedMap,copyText}=useCopyFeedback({durationMs:5000});

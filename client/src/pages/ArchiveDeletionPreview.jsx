@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Gallery from "../components/Gallery";
 import DocumentPage from "../components/DocumentPage";
+import "./CabinetScreen.css";
 import "./ArchiveDeletionPreview.css";
 
 function demoRecords() {
