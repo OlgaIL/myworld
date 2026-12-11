@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 export default function ImageLightbox({ image, onClose, tools, children }) {
   const dialogRef = useRef(null);
   const closeRef = useRef(null);
+  const pointerStartRef = useRef(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -34,8 +35,20 @@ export default function ImageLightbox({ image, onClose, tools, children }) {
         event.preventDefault();
         onClose();
       }}
+      onPointerDown={(event) => {
+        pointerStartRef.current = {
+          x: event.clientX,
+          y: event.clientY,
+          target: event.target
+        };
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        const start = pointerStartRef.current;
+        pointerStartRef.current = null;
+        if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
+        if (start.target.closest("img, button, .modal__toolbar") ||
+            event.target.closest("img, button, .modal__toolbar")) return;
+        onClose();
       }}
     >
       {tools ? (
