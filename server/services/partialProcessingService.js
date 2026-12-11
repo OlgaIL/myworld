@@ -1,4 +1,11 @@
+import { isShortNumericText } from "../../shared/formattedVariantRules.mjs";
+
 export const RECOGNIZED_STATUS = "recognized";
+
+export function shortNumericResult(text) {
+  if (!isShortNumericText(text)) return null;
+  return { cleanText: text, title: "Запись", formattedContent: { blocks: [] } };
+}
 export const AI_UNAVAILABLE_MESSAGE = "Описание и оформление временно недоступны. Обработка не списана. Попробуйте повторить обработку.";
 export const AI_CONNECTION_UNAVAILABLE_MESSAGE = "Текст распознан. Из-за проблем со связью описание и оформление временно недоступны. Обработка не списана. Повторите обработку немного позже.";
 

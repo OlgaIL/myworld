@@ -5,7 +5,7 @@ import Modal from "../components/Modal";
 import { useCopyFeedback } from "../hooks/useCopyFeedback";
 import { getGuestDocumentResult } from "../hooks/useGuestDocumentPageData";
 import { getAuthProviders } from "../services/api";
-import { getOcrReviewCases, getOcrReviewImageUrl, processOcrReviewCase, restoreOcrReviewTables } from "../services/adminApi";
+import { getOcrReviewCases, getOcrReviewImageUrl, processOcrReviewCase, requestOcrReviewFormulas, restoreOcrReviewTables } from "../services/adminApi";
 import "./OcrReviewPage.css";
 
 const profiles = { guest: "Гость", free: "Бесплатный доступ", paid: "Платный доступ" };
@@ -22,6 +22,8 @@ function ReviewCard({ row, token, busy, authProviders, onRetry, onPreview }) {
     get: async () => row.result.info,
     restore: () => restoreOcrReviewTables(row.id, { token, runId: row.runId })
   }), [row.id, row.result, row.runId, token]);
+  const formulaApi = useCallback((_id, { start }) => requestOcrReviewFormulas(row.id, { token, runId: row.runId, start }),
+    [row.id, row.runId, token]);
   const info = row.result?.info;
   const displayInfo = info && row.audience === "guest" ? getGuestDocumentResult(info) : info;
   return <article className="ocr-review__case" aria-label={row.name}>
@@ -47,6 +49,7 @@ function ReviewCard({ row, token, busy, authProviders, onRetry, onPreview }) {
             copiedMap={copiedMap}
             onCopy={copyText}
             tableApi={tableApi}
+            formulaApi={formulaApi}
           />
         </section>}
       </div>

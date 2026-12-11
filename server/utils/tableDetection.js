@@ -1,4 +1,5 @@
 import { hasBorderlessTableEvidence } from "./borderlessTable.js";
+import { findNumericTable } from "./numericTable.js";
 
 const HEADER_HINTS = [
   /наименован/u, /показател/u, /вид\s+услуг/u, /ед\.?\s*изм/u,
@@ -40,5 +41,6 @@ export function isTableSuspected(document, verifiedLayout) {
   return Boolean(document?.has_table || document?.table_status === "ready"
     || /(?:^|\n)\s*таблица\s*\d{1,3}\s*[—–-]\s*\S/imu.test(String(document?.ocr_text || ""))
     || hasUncaptionedTable(document?.ocr_text)
-    || (verifiedLayout && verifiedLayout.text === document?.ocr_text && hasBorderlessTableEvidence(verifiedLayout)));
+    || (verifiedLayout && verifiedLayout.text === document?.ocr_text
+      && (findNumericTable(verifiedLayout) || hasBorderlessTableEvidence(verifiedLayout))));
 }

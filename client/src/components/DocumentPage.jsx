@@ -178,6 +178,7 @@ function DocumentPage({
             improvementRequest={improvementRequest}
             copiedMap={copiedMap}
             onCopy={onCopy}
+            onLinkCopySuccess={() => trackGoal("document_link_copy_success")}
             authProviders={authProviders}
             onProviderLogin={onProviderLogin}
             onToggleCorrection={onToggleCorrection}

@@ -25,12 +25,15 @@ import {
 } from "../services/processingPipelineService.js";
 import { createRequestTimer } from "../utils/performanceLog.js";
 import { getProcessingGuardError, getUserProductAccess, mapPhotoInfo } from "../utils/photos.js";
-import { buildRecognizedResult, canRetryStoredEnrichment } from "../services/partialProcessingService.js";
+import { buildRecognizedResult, canRetryStoredEnrichment, shortNumericResult } from "../services/partialProcessingService.js";
 import { withAccountOperation } from "../services/accountOperationLocks.js";
 import { deletePhotosForUser } from "../services/photoDeletionService.js";
 import { extractDocumentTables, photoWithTableHeaderRows } from "../services/documentTableService.js";
 import { isTableSuspected } from "../utils/tableDetection.js";
-import { enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout, withCachedTableDetection } from "../services/ocrLayoutService.js";
+import { detectVerifiedSkewedTable, enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout, withCachedTableDetection } from "../services/ocrLayoutService.js";
+import { readFormulaState, startDocumentFormulas, withDocumentFormulas } from "../services/documentFormulaService.js";
+import { codeOnlyProcessingResult, reviewDocumentCodes } from "../services/documentCodeService.js";
+import { reviewDocumentLinks } from "../services/documentLinkService.js";
 import { tableFailurePolicy } from "../utils/tableFailurePolicy.js";
 import { findUserById, mapUserForSession } from "../repositories/usersRepository.js";
 
@@ -221,12 +224,24 @@ router.get("/api/photos/:id/info", requireAuthenticatedUser, async (req, res) =>
       return res.status(404).json({ error: "Photo not found" });
     }
 
-    res.json(mapPhotoInfo(await withCachedTableDetection(photo)));
+    res.json(mapPhotoInfo(await withDocumentFormulas(await withCachedTableDetection(photo))));
   } catch (error) {
     console.error("Photo info error:", error);
     res.status(500).json({ error: "PHOTO_INFO_FAILED" });
   }
 });
+
+async function photoFormulas(req, res) {
+  res.setHeader("Cache-Control", "private, no-store");
+  const photo = await findPhotoByFilenameAndUser(req.params.id, req.user.id);
+  if (!photo) return res.status(404).json({ error: "PHOTO_NOT_FOUND" });
+  const formulas = req.method === "POST"
+    ? await startDocumentFormulas(photo, { manual: true }) : await readFormulaState(photo);
+  if (!formulas && req.method === "POST") return res.status(409).json({ error: "FORMULA_SOURCE_UNAVAILABLE" });
+  return res.json({ formulas });
+}
+router.get("/api/photos/:id/formulas", requireAuthenticatedUser, photoFormulas);
+router.post("/api/photos/:id/formulas", requireAuthenticatedUser, withAccountOperation(photoFormulas));
 
 router.get("/api/photos/:id/tables", requireAuthenticatedUser, async (req, res) => {
   const photo = await findPhotoByFilenameAndUser(req.params.id, req.user.id);
@@ -448,7 +463,7 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
         provider: pipeline.aiProvider
       });
 
-      const aiResult = await processImageWithPipeline(imagePath, pipeline, {
+      let aiResult = await processImageWithPipeline(imagePath, pipeline, {
         trigger: retryStoredEnrichment ? "retry" : "upload"
       });
 
@@ -477,6 +492,7 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
       }
 
       const text = aiResult.ocrText || aiResult.cleanText || "";
+      aiResult = shortNumericResult(text) || aiResult;
 
       if (text.trim().length < 10 && aiResult.textQuality === "no_meaningful_text") {
         await updatePhotoProcessingResult(photo.id, {
@@ -577,7 +593,16 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
       ocrLayout = ocrResult.layout || null;
     }
 
-    if (text.trim().length < 10) {
+    const sourceImage = { path: imagePath, mimeType: photo.mime_type };
+    const ruledTable = await detectVerifiedSkewedTable(imagePath, ocrLayout);
+    const [codeReview, documentLinks] = await Promise.all([
+      ruledTable ? null : photo.code_review || reviewDocumentCodes(ocrLayout, sourceImage),
+      photo.document_links || reviewDocumentLinks(ocrLayout, sourceImage)
+    ]);
+    const formulas = !ruledTable && !codeReview?.codeOnly && ocrLayout && await startDocumentFormulas({ ...photo, storage_path: imagePath }, { layout: ocrLayout })
+      .catch(() => { console.error("FORMULA_START_FAILED"); return null; });
+    const numericResult = shortNumericResult(text);
+    if (text.trim().length < 10 && !ruledTable && !numericResult && !codeReview && !formulas && !documentLinks) {
       await updatePhotoProcessingResult(photo.id, {
         status: "no_text",
         ocrText: text,
@@ -598,9 +623,9 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
       textLength: text.trim().length
     });
 
-    const aiResult = await enrichWithVerifiedOcrLayout(text, pipeline, {
+    const aiResult = codeReview?.codeOnly ? codeOnlyProcessingResult(text) : numericResult || await enrichWithVerifiedOcrLayout(text, pipeline, {
       trigger: retryStoredEnrichment ? "retry" : "upload", layout: ocrLayout,
-      sourceImage: { path: imagePath, mimeType: photo.mime_type }
+      sourceImage
     });
 
     timer.log("ai_finished", {
@@ -612,7 +637,7 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
       console.error("AI ERROR:", aiResult.error);
       const recognizedPhoto = await updatePhotoProcessingResult(
         photo.id,
-        buildRecognizedResult(text, aiResult.error)
+        { ...buildRecognizedResult(text, aiResult.error), codeReview, documentLinks }
       );
 
       timer.log("response_ai_error", {
@@ -625,6 +650,7 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
       return res.json({
         status: recognizedPhoto.status,
         cleanText: recognizedPhoto.clean_text || text,
+        documentLinks: recognizedPhoto.document_links || null,
         notes: recognizedPhoto.ai_notes || "",
         retryable: true
       });
@@ -636,6 +662,8 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
       updates: {
         status: "processed",
         ocrText: text,
+        codeReview,
+        documentLinks,
         title: aiResult.title,
         summary: aiResult.summary,
         category: aiResult.category,
@@ -644,8 +672,8 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
         tags: aiResult.tags,
         cleanText: aiResult.cleanText,
         formattedContent: aiResult.formattedContent,
-        hasTable: aiResult.hasTable,
-        hasFormulas: aiResult.hasFormulas,
+        hasTable: Boolean(ruledTable || aiResult.hasTable),
+        hasFormulas: !ruledTable && aiResult.hasFormulas,
         hasRecognitionErrors: aiResult.hasRecognitionErrors,
         corrections: aiResult.corrections,
         textQuality: aiResult.textQuality,
@@ -661,8 +689,9 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
 
     return res.json({
       status: updatedPhoto.status,
-      autoRestoreTable: photo.status === "uploaded" && getTableAccess(currentUser).allowed
+      autoRestoreTable: !codeReview?.codeOnly && photo.status === "uploaded" && getTableAccess(currentUser).allowed
         && Boolean(ocrLayout?.textAnnotations?.length > 1 && isTableSuspected(updatedPhoto, ocrLayout)),
+      documentLinks: updatedPhoto.document_links || null,
       title: updatedPhoto.title,
       displayTitle: updatedPhoto.display_title || updatedPhoto.title || "Запись",
       summary: updatedPhoto.summary,

@@ -32,11 +32,13 @@ const { deleteDocumentsForUser } = await import("../services/documentDeletionSer
 const { transferGuestDocument } = await import("../services/guestStorageService.js");
 const { guestUploadsDir } = await import("../config/paths.js");
 const { createPhoto } = await import("../repositories/photosRepository.js");
+const { updateGuestDocumentProcessingResult } = await import("../repositories/guestDocumentsRepository.js");
 const { managedFile } = await import("../services/guestStorageFiles.js");
 const { closeFileIntentLocks } = await import("../repositories/guestFileIntentsRepository.js");
 const documentRoutes = (await import("../routes/documentRoutes.js")).default;
 const documentUploadRoutes = (await import("../routes/documentUploadRoutes.js")).default;
 const photoRoutes = (await import("../routes/photoRoutes.js")).default;
+const guestRoutes = (await import("../routes/guestRoutes.js")).default;
 const authRoutes = (await import("../routes/authRoutes.js")).default;
 const adminUrl = new URL(url); adminUrl.searchParams.delete("options");
 const admin = new pg.Client({ connectionString: adminUrl.href });
@@ -109,13 +111,18 @@ test("multi-page documents: migration, ownership, structure, receipts and deleti
     });
     const app = express(); app.use(express.json());
     app.use((req,res,next) => { if (req.headers["x-test-user"]) req.user = { id: req.headers["x-test-user"] }; next(); });
-    app.use(documentRoutes); app.use(documentUploadRoutes); app.use(photoRoutes); app.use(authRoutes);
+    app.use(documentRoutes); app.use(documentUploadRoutes); app.use(photoRoutes); app.use(authRoutes); app.use(guestRoutes);
     server = await new Promise(resolve => { const s = app.listen(0,"127.0.0.1",()=>resolve(s)); });
     base = `http://127.0.0.1:${server.address().port}`;
 
     await t.test("batched migrations preserve every old photo field, balances, historical counters and archive dates", async () => {
-      assert.deepEqual(await snapshot(oldUser), oldPhotos);
-      assert.deepEqual((await query("select * from users where id=$1", [oldUser.id])).rows[0], oldAccount);
+      const migrated = await snapshot(oldUser);
+      assert.deepEqual(migrated.map((page, index) =>
+        Object.fromEntries(Object.keys(oldPhotos[index]).map(key => [key, page[key]]))), oldPhotos);
+      assert.ok(migrated.every(page => page.code_review === null && page.document_links === null));
+      const { table_trial_successes, ...migratedAccount } = (await query("select * from users where id=$1", [oldUser.id])).rows[0];
+      assert.equal(table_trial_successes, 0);
+      assert.deepEqual(migratedAccount, oldAccount);
       const list = await request(oldUser, "/api/documents"); assert.equal(list.status, 200);
       assert.equal(list.data.documents.length, 2);
       for (const p of oldPhotos) {
@@ -312,12 +319,19 @@ test("multi-page documents: migration, ownership, structure, receipts and deleti
       const user=await owner();
       const created=await createPhoto({userId:user.id,filename:`${operationId()}.jpg`,storagePath:path.join(userUploadsDir,`${operationId()}.jpg`),mimeType:"image/jpeg",sizeBytes:1,title:"Legacy writer"});
       assert.equal((await detail(user,(await location(user,created)).documentId)).document.pageCount,1);
-      const session=(await query("insert into guest_sessions(session_token) values($1) returning id",[operationId()])).rows[0];
+      const token = operationId();
+      const session=(await query("insert into guest_sessions(session_token) values($1) returning id",[token])).rows[0];
       const name=`${operationId()}.jpg`,source=path.join(guestUploadsDir,name);await fs.writeFile(source,"synthetic guest");
       const guest=(await query(`insert into guest_documents(guest_session_id,filename,storage_path,status,title,clean_text,expires_at)
         values($1,$2,$3,'processed','Guest title','Synthetic guest text',now()+interval '1 hour') returning *`,[session.id,name,source])).rows[0];
+      const codeReview = { codeOnly: false, blocks: [{ kind: "short", status: "review", lines: [{ text: "O0lI-1a9", marks: [0] }] }] };
+      await updateGuestDocumentProcessingResult(guest.id, { codeReview });
+      const guestResponse = await fetch(`${base}/api/guest/document`, { headers: { cookie: `guest_session_token=${token}` } });
+      assert.equal(guestResponse.status, 200);
+      assert.deepEqual((await guestResponse.json()).document.codeReview, codeReview);
       const claimed=await transferGuestDocument(guest.id,user.id);
       const d=await detail(user,(await location(user,claimed)).documentId);assert.equal(d.document.title,"Guest title");assert.equal(d.pages[0].cleanText,"Synthetic guest text");
+      assert.deepEqual(d.pages[0].codeReview, codeReview);
     });
 
     await t.test("DB constraints reject missing containers, foreign ownership and duplicate positions", async () => {

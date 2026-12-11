@@ -1,5 +1,6 @@
 import { GUEST_DOCUMENT_LIMIT, GUEST_DOCUMENT_TTL_HOURS } from "../config/env.js";
 import { formatAiNotesForDisplay } from "./aiNotes.js";
+import { withRecognizedTitle } from "./recognizedTitle.js";
 import { isTableSuspected } from "./tableDetection.js";
 import { arePlainParagraphsIdentical, canAssessFormattedDuplicate, promoteDocumentTitle } from "../../shared/formattedVariantRules.mjs";
 import {
@@ -30,6 +31,7 @@ export function parseCookies(cookieHeader = "") {
 }
 
 export function mapGuestDocumentInfo(document) {
+  document = withRecognizedTitle(document);
   const improvementRequest = document.improvement_request_id
     ? {
         id: String(document.improvement_request_id),
@@ -44,7 +46,7 @@ export function mapGuestDocumentInfo(document) {
   const corrections = getStoredTextCorrections(document.corrections);
   const effective = getEffectiveTextContent(storedContent, corrections);
   const cleanText = effective.cleanText || document.clean_text || "";
-  const hasTable = isTableSuspected(document);
+  const hasTable = !document.code_review?.codeOnly && isTableSuspected(document);
   const formattedIsRedundant = canAssessFormattedDuplicate({
     status: document.status, hasTable,
     tableStatus: document.table_status, tableContent: document.table_content
@@ -58,6 +60,8 @@ export function mapGuestDocumentInfo(document) {
     status: document.status,
     text: document.ocr_text || "",
     cleanText,
+    codeReview: document.code_review || null,
+    documentLinks: document.document_links || null,
     title: document.title || "",
     displayTitle: document.display_title || document.title || "Запись",
     summary: document.summary || "",
@@ -70,7 +74,8 @@ export function mapGuestDocumentInfo(document) {
     formattedContent: null,
     formattedIsRedundant,
     hasTable,
-    hasFormulas: Boolean(document.has_formulas),
+    hasFormulas: Boolean(document.has_formulas || document.formulas?.items?.length),
+    formulas: document.formulas || null,
     hasRecognitionErrors: Boolean(document.has_recognition_errors),
     corrections: toPublicTextCorrections(corrections),
     error: document.error_message || null,

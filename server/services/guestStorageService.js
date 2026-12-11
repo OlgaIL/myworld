@@ -8,7 +8,7 @@ const contentColumns = [
   "mime_type", "size_bytes", "ocr_provider", "ai_provider", "ocr_text", "title",
   "display_title", "summary", "category", "section", "topic", "tags", "clean_text", "formatted_content",
   "formatted_at", "has_table", "has_formulas", "has_recognition_errors", "corrections",
-  "text_quality", "ai_notes", "error_message", "processed_at", "created_at"
+  "text_quality", "ai_notes", "error_message", "processed_at", "created_at", "code_review", "document_links"
 ];
 
 // Caller holds the guest-session advisory lock. Only local IO in transaction.

@@ -16,6 +16,9 @@ test("guest duplicate flag is conservative and never publishes protected formatt
     ["exact paragraphs", {}, true],
     ["missing formatting is unknown", { formatted_content: null }, false],
     ["empty blocks are unknown", { formatted_content: { blocks: [] } }, false],
+    ["short OCR number has only plain text", {
+      ocr_text: "548997564", clean_text: "548997564", formatted_content: { blocks: [] }
+    }, true],
     ["unknown block", { formatted_content: { blocks: [{ type: "formula", text }] } }, false],
     ["unknown paragraph metadata", { formatted_content: { blocks: [{ ...paragraph(text), indent: 1 }] } }, false],
     ["heading", { formatted_content: { blocks: [{ type: "heading", text: "Первый абзац." }, paragraph("Второй абзац.")] } }, false],

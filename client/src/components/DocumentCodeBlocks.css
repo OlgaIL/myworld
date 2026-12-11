@@ -1,0 +1,30 @@
+.document-code {
+  min-width: 0;
+  flex: 1;
+}
+
+.document-code p {
+  white-space: pre-wrap;
+}
+
+.document-code__program,
+.document-code__short code {
+  font-family: ui-monospace, Consolas, monospace;
+  white-space: pre;
+  overflow: auto;
+  margin: 0;
+  min-width: 0;
+}
+
+.document-code__short {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  margin-block: 0.25rem;
+}
+
+.document-code mark {
+  background: #ffe294;
+  color: #241700;
+}

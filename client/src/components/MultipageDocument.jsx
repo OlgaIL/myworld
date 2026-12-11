@@ -170,7 +170,7 @@ export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPh
   }
   function openCopy(){
     const switched=[];const next={...tabs};
-    pages.forEach((p,index)=>{const report=reports[p.filename];if(report?.id==="tables"&&report.formattedAvailable){next[p.filename]="formatted";switched.push(index+1);}});
+    pages.forEach((p,index)=>{const report=reports[p.filename];if(["tables","formulas"].includes(report?.id)&&report.formattedAvailable){next[p.filename]="formatted";switched.push(index+1);}});
     setTabs(next);open("copy",{switched});
   }
   async function archiveChoice(){
@@ -246,7 +246,7 @@ export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPh
       {dialog.kind==="append"&&<button className="confirm-modal__button confirm-modal__button--secondary" disabled={busy} onClick={archiveChoice}>Добавить из архива</button>}
       <button className="confirm-modal__button" disabled={busy||(dialog.kind==="copy"&&copyPending)||(dialog.kind==="archive"&&!archiveIds.length)} onClick={confirm}>{busy?(dialog.kind==="archive"?"Добавляем…":"Сохраняем…"):dialog.kind==="copy"?"Скопировать":["append","replace"].includes(dialog.kind)?"Выбрать фото":dialog.kind==="extract"?"Убрать":dialog.kind==="order"?"Сохранить порядок":dialog.kind==="archive"?"Добавить":"Разделить"}</button>
     </>}>
-      {dialog.kind==="copy"?<><p>Скопируем содержимое всех открытых вкладок в буфер обмена.</p><p>Проверьте открытые вкладки.</p>{dialog.switched.length>0&&<p>На страницах {dialog.switched.join(", ")} вкладка «Таблицы» переключена на «Оформленный», чтобы скопировать текст вместе с таблицами.</p>}{missing&&<p>Текст есть у {available.length} из {pages.length} страниц. Скопируем только доступный текст.</p>}{copyPending&&<p role="status">Загружаем сохранённые таблицы…</p>}<p>Между страницами — пустая строка.<br/>Служебные названия и номера в копию не войдут.</p></>
+      {dialog.kind==="copy"?<><p>Скопируем содержимое всех открытых вкладок в буфер обмена.</p><p>Проверьте открытые вкладки.</p>{dialog.switched.length>0&&<p>На страницах {dialog.switched.join(", ")} открыт «Оформленный», чтобы скопировать текст вместе с таблицами и формулами, которые в него вошли.</p>}{missing&&<p>Текст есть у {available.length} из {pages.length} страниц. Скопируем только доступный текст.</p>}{copyPending&&<p role="status">Загружаем сохранённые таблицы…</p>}<p>Между страницами — пустая строка.<br/>Служебные названия и номера в копию не войдут.</p></>
         :dialog.kind==="append"?<p>Новые фотографии добавятся в конец документа.<br/>Обработка запускается только для новых фотографий.<br/>Максимум — {doc.pageLimit} страниц.</p>
         :dialog.kind==="extract"?<><p>Страница сохранится отдельной записью в архиве.<br/>Остальные страницы документа сохранят порядок.</p><p>При перемещении документов в Архив и обратно обработки не списываются.</p></>
         :dialog.kind==="replace"?<p>Новое фото займёт место этой страницы. Остальные страницы сохранят порядок. Новое фото обрабатывается по действующим правилам.</p>

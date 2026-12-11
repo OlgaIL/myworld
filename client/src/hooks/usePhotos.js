@@ -19,6 +19,7 @@ function getPhotosSnapshot(photos) {
       textQuality: photo.textQuality,
       notes: photo.notes,
       formattedContent: photo.formattedContent,
+      documentLinks: photo.documentLinks,
       formattedAt: photo.formattedAt,
       hasTable: photo.hasTable,
       tableStatus: photo.tableStatus,

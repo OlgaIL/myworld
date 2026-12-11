@@ -4,6 +4,8 @@ import { getGuestDocumentFileUrl } from "../services/api";
 export function getGuestDocumentResult(document) {
   return {
     id: document.id,
+    formulaGuest: true,
+    formulas: document.formulas || null,
     status: document.status,
     title: document.title || "Запись",
     displayTitle: document.displayTitle || document.title || "Запись",
@@ -14,6 +16,8 @@ export function getGuestDocumentResult(document) {
     tags: Array.isArray(document.tags) ? document.tags : [],
     text: document.text || "",
     cleanText: document.cleanText || "",
+    codeReview: document.codeReview || null,
+    documentLinks: document.documentLinks || null,
     textQuality: document.textQuality || "",
     notes: document.notes || "",
     formattedContent: document.formattedContent || null,

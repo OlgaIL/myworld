@@ -19,6 +19,11 @@ export function restoreOcrReviewTables(id, { token, runId }) {
     { runId }, { headers: { "X-Ocr-Review-Token": token } }).then((res) => res.data.info);
 }
 
+export function requestOcrReviewFormulas(id, { token, runId, start }) {
+  return axios.post(`${API_URL}/admin-api/ocr-review/cases/${encodeURIComponent(id)}/formulas`,
+    { runId, start }, { headers: { "X-Ocr-Review-Token": token } }).then((res) => res.data.formulas);
+}
+
 export function getAdminSession() {
   return axios.get(`${API_URL}/admin-api/me`).then((res) => res.data);
 }

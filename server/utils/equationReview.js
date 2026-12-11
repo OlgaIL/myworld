@@ -6,14 +6,16 @@ const normalize = (text) => text.replace(/\s/gu, "").replace(/[−–—]/gu, "-
 const numberExpression = /^[\d\s.,()+−–—*·∙•⋅×÷/:-]+$/u;
 const namedInstruction = /(?:^|\s)реш(?:и|ите)\s+уравнение\s*[.!:]?$/iu;
 
+function isNumericEquation(text) {
+  const sides = text.split("=");
+  return sides.length === 2 && sides.every(side => numberExpression.test(side) && /\d/u.test(side));
+}
+
 // A label explicitly calls for an equation, but the next OCR line has no variable.
 export function detectEquationReview(layout) {
   const lines = layout?.text?.split(/\r?\n/u).map(line => line.trim()).filter(Boolean) || [];
-  const candidates = lines.filter((line, index) => {
-    if (!index || !namedInstruction.test(lines[index - 1])) return false;
-    const sides = line.split("=");
-    return sides.length === 2 && sides.every(side => numberExpression.test(side) && /\d/u.test(side));
-  });
+  const candidates = lines.filter((line, index) => index > 0
+    && namedInstruction.test(lines[index - 1]) && isNumericEquation(line));
   if (candidates.length !== 1 || !layout.width || !layout.height) return null;
   const original = candidates[0];
   if (layout.text.includes(EQUATION_PLACEHOLDER) || layout.text.split(original).length !== 2) return null;
@@ -40,12 +42,40 @@ export function detectEquationReview(layout) {
   return matches.length === 1 ? { original, crop: matches[0], markedText: layout.text.replace(original, EQUATION_PLACEHOLDER) } : null;
 }
 
-export function applyEquationReview(document, original) {
-  const equation = typeof document.equation === "string" ? document.equation.trim() : "";
+function restoreEquationVariable(original, equation) {
   const variable = /[a-zа-яёα-ω]/giu;
   const normalized = normalize(equation);
   const letters = [...normalized.matchAll(variable)];
-  if (!equation || /[\r\n]/u.test(equation) || letters.length !== 1 || normalized.replace(variable, "") !== normalize(original)) return false;
+  if (!equation || /[\r\n]/u.test(equation) || letters.length !== 1 || normalized.replace(variable, "") !== normalize(original)) return null;
+  // Keep the source glyphs and spacing; insert only the letter visible on the crop.
+  const insertAt = [...original.matchAll(/\S/gu)][letters[0].index]?.index ?? original.length;
+  return original.slice(0, insertAt) + letters[0][0] + original.slice(insertAt);
+}
+
+export function reconcileReviewedEquation(item, cleanText) {
+  if (item.type !== "math" || item.uncertain || typeof item.anchor !== "string"
+    || typeof item.text !== "string" || !cleanText
+    || !isNumericEquation(item.anchor) || normalize(item.anchor) !== normalize(item.text)) return item;
+  const lines = cleanText.split(/\r?\n/u).map(line => line.trim()).filter(Boolean);
+  const matches = lines.flatMap((anchor, index) => {
+    if (!index || !namedInstruction.test(lines[index - 1])) return [];
+    const text = restoreEquationVariable(item.text, anchor);
+    return text ? [{ anchor, text }] : [];
+  });
+  if (matches.length !== 1 || lines.filter(line => line === matches[0].anchor).length !== 1) return item;
+
+  const { text, anchor } = matches[0];
+  // This is a linear equation. Rebuild its LaTeX from the verified text.
+  const latex = text.replace(/(?<=\d)\s+(?=\d)/gu, "\\,")
+    .replace(/[·∙•⋅]/gu, "\\cdot ").replace(/×/gu, "\\times ").replace(/÷/gu, "\\div ")
+    .replace(/[−–—]/gu, "-");
+  return { ...item, text, anchor, latex };
+}
+
+export function applyEquationReview(document, original) {
+  const equation = typeof document.equation === "string" ? document.equation.trim() : "";
+  const restored = restoreEquationVariable(original, equation);
+  if (!restored) return false;
   // The model must preserve exactly one placeholder in the full document.
   const entries = document.formattedContent.blocks.flatMap(block => block.type === "list"
     ? block.items.map((text, i) => ({ values: block.items, key: i, text }))
@@ -53,9 +83,6 @@ export function applyEquationReview(document, original) {
   const markers = entries.filter(entry => entry.text.includes(EQUATION_PLACEHOLDER));
   if (markers.length !== 1 || markers[0].text.split(EQUATION_PLACEHOLDER).length !== 2) return false;
   const { values, key, text } = markers[0];
-  // Keep the source glyphs and spacing; insert only the letter visible on the crop.
-  const insertAt = [...original.matchAll(/\S/gu)][letters[0].index]?.index ?? original.length;
-  const restored = original.slice(0, insertAt) + letters[0][0] + original.slice(insertAt);
   values[key] = text.replace(EQUATION_PLACEHOLDER, restored);
   document.hasFormulas = true;
   return true;

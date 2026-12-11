@@ -16,6 +16,13 @@ test("clipboard HTML contains editable cells and preserves corrected values", ()
   assert.equal(getFormattedText(content), "Исправленная таблица\n\nГод\tВсего\n2027\t216,8\n2028\t221,0");
 });
 
+test("a headerless numeric grid starts with the first data row in both formats", () => {
+  const value = { blocks: [{ type: "table", headers: [], rows: [["192", "43", "8"], ["189", "113", "28"]] }] };
+  assert.equal(getFormattedText(value), "192\t43\t8\n189\t113\t28");
+  assert.doesNotMatch(getFormattedHtml(value), /<th/u);
+  assert.match(getFormattedHtml(value), /<tbody><tr><td[^>]*>192<\/td>/u);
+});
+
 test("document text and table cells cannot insert active HTML into the clipboard", () => {
   const html = getFormattedHtml({ blocks: [
     { type: "paragraph", text: '<script>alert("x")</script>' },

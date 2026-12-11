@@ -6,6 +6,7 @@ import path from "node:path";
 import { createOcrReviewService, mapOcrReviewResult } from "../services/ocrReviewService.js";
 import { mapPhotoInfo } from "../utils/photos.js";
 import { buildGoogleOcrLayout } from "../utils/ocrLayout.js";
+import { reviewDocumentCodes } from "../services/documentCodeService.js";
 
 test("the same model result produces the same public document as the normal photo mapper", () => {
   const content = { blocks: [{ type: "paragraph", text: "fixed word" }] };
@@ -66,6 +67,23 @@ test("review uses shared pipeline services without persisting metrics or documen
     assert.equal((await service.process("one", "guest")).info.hasTable, true);
     assert.equal((await service.process("one", "free")).info.hasTable, true);
     assert.deepEqual([recognized, enriched, tables], [3, 3, 1]);
+    const short = "Код: AB28";
+    const shortLayout = buildGoogleOcrLayout({ textAnnotations: [{ description: short },
+      word("Код:", 30, 30), word("AB28", 75, 30)] }, Buffer.from("synthetic image"), short);
+    const codeService = createOcrReviewService({ manifestPath,
+      getPipeline: () => ({ pipeline: "standard", ocrProvider: "google", aiProvider: "yandex" }),
+      recognize: async () => ({ text: short, layout: shortLayout }),
+      enrich: async () => assert.fail("code-only document must skip prose enrichment"),
+      reviewCodes: (verifiedLayout, source) => reviewDocumentCodes(verifiedLayout, source, {
+        request: async () => ({ lines: ["AB28"], uncertain: [] })
+      })
+    });
+    for (const audience of ["guest", "free", "paid"]) {
+      const { info } = await codeService.process("one", audience);
+      assert.equal(info.status, "processed");
+      assert.equal(info.codeReview.codeOnly, true);
+      assert.equal(info.codeReview.blocks[0].lines[0].text, "AB28");
+    }
     const fastService = createOcrReviewService({ manifestPath,
       getPipeline: () => ({ pipeline: "fast", ocrProvider: "openai", aiProvider: "openai" }),
       async processImage() { return { ocrText: "Original image OCR", cleanText: "Edited text",

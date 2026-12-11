@@ -26,10 +26,13 @@ import {
   processImageWithPipeline
 } from "../services/processingPipelineService.js";
 import { getGuestDocumentAccess, getGuestDocumentExpiryDate, getGuestUploadGuardError, GUEST_SESSION_COOKIE_NAME, isGuestDocumentExpired, mapGuestDocumentInfo, parseCookies } from "../utils/guest.js";
-import { enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout, withCachedTableDetection } from "../services/ocrLayoutService.js";
+import { detectVerifiedSkewedTable, enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout, withCachedTableDetection } from "../services/ocrLayoutService.js";
+import { readFormulaState, startDocumentFormulas } from "../services/documentFormulaService.js";
+import { codeOnlyProcessingResult, reviewDocumentCodes } from "../services/documentCodeService.js";
+import { reviewDocumentLinks } from "../services/documentLinkService.js";
 import { createRequestTimer } from "../utils/performanceLog.js";
 import { getProcessingServiceGuardError } from "../utils/photos.js";
-import { buildRecognizedResult, canRetryStoredEnrichment } from "../services/partialProcessingService.js";
+import { buildRecognizedResult, canRetryStoredEnrichment, shortNumericResult } from "../services/partialProcessingService.js";
 import { findPhotoById, updatePhotoCorrectionState } from "../repositories/photosRepository.js";
 import { acquireAccountOperationLock } from "../services/accountOperationLocks.js";
 
@@ -273,13 +276,22 @@ async function canReadGuestDocument(req, document) {
   return photo && String(photo.user_id) === String(userId);
 }
 
+async function guestFormulaOwner(document) {
+  if (document.status !== "claimed") return { record: document, guest: true };
+  return { record: await findPhotoById(document.claimed_photo_id), guest: false };
+}
+
 async function buildGuestStateForSession(guestSession, req) {
   if (!guestSession) {
     return buildGuestStateResponse();
   }
 
   const guestDocuments = await listGuestDocumentsBySessionId(guestSession.id, authenticatedUserId(req));
-  const resolvedDocuments = await Promise.all(guestDocuments.map(document => withCachedTableDetection(document, { guest: true })));
+  const resolvedDocuments = await Promise.all(guestDocuments.map(async document => {
+    const { record, guest } = await guestFormulaOwner(document);
+    return { ...await withCachedTableDetection(document, { guest: true }),
+      formulas: record ? await readFormulaState(record, { guest }) : null };
+  }));
   return buildGuestStateResponse({ guestSession, guestDocuments: resolvedDocuments });
 }
 
@@ -333,6 +345,27 @@ router.get("/api/guest/document", async (req, res) => {
     return res.status(500).json({ error: "GUEST_DOCUMENT_FETCH_FAILED" });
   }
 });
+
+async function guestFormulas(req, res) {
+  res.setHeader("Cache-Control", "private, no-store");
+  const token = parseCookies(req.headers.cookie)[GUEST_SESSION_COOKIE_NAME];
+  const session = token && await findGuestSessionByToken(token);
+  const id = req.params.id;
+  if (!session || !/^[1-9]\d{0,18}$/u.test(id) || BigInt(id) > 9223372036854775807n) {
+    return res.status(404).json({ error: "GUEST_DOCUMENT_NOT_FOUND" });
+  }
+  const document = await findGuestDocumentById(id);
+  if (!document || document.guest_session_id !== session.id || isGuestDocumentExpired(document)
+    || !await canReadGuestDocument(req, document)) return res.status(404).json({ error: "GUEST_DOCUMENT_NOT_FOUND" });
+  const { record, guest } = await guestFormulaOwner(document);
+  if (!record) return res.status(404).json({ error: "GUEST_DOCUMENT_NOT_FOUND" });
+  const formulas = req.method === "POST"
+    ? await startDocumentFormulas(record, { manual: true, guest }) : await readFormulaState(record, { guest });
+  if (!formulas && req.method === "POST") return res.status(409).json({ error: "FORMULA_SOURCE_UNAVAILABLE" });
+  return res.json({ formulas });
+}
+router.get("/api/guest/documents/:id/formulas", guestFormulas);
+router.post("/api/guest/documents/:id/formulas", guestFormulas);
 
 router.get("/api/guest/documents/:id/file", async (req, res) => {
   try {
@@ -638,7 +671,7 @@ router.post("/api/guest/upload", (req, res) => {
           provider: pipeline.aiProvider
         });
 
-        const aiResult = await processImageWithPipeline(guestDocument.storage_path, pipeline);
+        let aiResult = await processImageWithPipeline(guestDocument.storage_path, pipeline);
 
         timer.log("image_ai_finished", {
           pipeline: pipeline.pipeline,
@@ -662,6 +695,7 @@ router.post("/api/guest/upload", (req, res) => {
         }
 
         const text = aiResult.ocrText || aiResult.cleanText || "";
+        aiResult = shortNumericResult(text) || aiResult;
 
         if (text.trim().length < 10 && aiResult.textQuality === "no_meaningful_text") {
           await updateGuestDocumentProcessingResult(guestDocument.id, {
@@ -757,8 +791,16 @@ router.post("/api/guest/upload", (req, res) => {
       }
 
       const text = ocrResult.text || "";
+      const sourceImage = { path: guestDocument.storage_path, mimeType: guestDocument.mime_type };
+      const ruledTable = await detectVerifiedSkewedTable(sourceImage.path, ocrResult.layout);
+      const [codeReview, documentLinks] = await Promise.all([
+        ruledTable ? null : reviewDocumentCodes(ocrResult.layout, sourceImage), reviewDocumentLinks(ocrResult.layout, sourceImage)
+      ]);
 
-      if (text.trim().length < 10) {
+      const formulas = !ruledTable && !codeReview?.codeOnly && ocrResult.layout && await startDocumentFormulas(guestDocument, { guest: true, layout: ocrResult.layout })
+        .catch(() => { console.error("FORMULA_START_FAILED"); return null; });
+      const numericResult = shortNumericResult(text);
+      if (text.trim().length < 10 && !ruledTable && !numericResult && !codeReview && !formulas && !documentLinks) {
         const updatedDocument = await updateGuestDocumentProcessingResult(guestDocument.id, {
           status: "no_text",
           ocrText: text,
@@ -773,7 +815,7 @@ router.post("/api/guest/upload", (req, res) => {
         return res.status(200).json(await buildGuestStateForSession(guestSession, req));
       }
 
-      const aiResult = await enrichGuestDocumentWithAi({
+      const aiResult = codeReview?.codeOnly ? codeOnlyProcessingResult(text) : numericResult || await enrichGuestDocumentWithAi({
         text,
         timer, layout: ocrResult.layout || null, document: guestDocument
       });
@@ -781,7 +823,7 @@ router.post("/api/guest/upload", (req, res) => {
       if (aiResult.error) {
         await updateGuestDocumentProcessingResult(
           guestDocument.id,
-          buildRecognizedResult(text, aiResult.error)
+          { ...buildRecognizedResult(text, aiResult.error), codeReview, documentLinks }
         );
         timer.log("response_recognized", {
           error: aiResult.error,
@@ -795,7 +837,9 @@ router.post("/api/guest/upload", (req, res) => {
       const consumedSession = await consumeGuestDocumentSlot(guestSession.id, GUEST_DOCUMENT_LIMIT);
 
       if (!consumedSession) {
-        await updateGuestDocumentProcessingResult(guestDocument.id, buildRecognizedResult(text, "GUEST_LIMIT_REACHED"));
+        await updateGuestDocumentProcessingResult(guestDocument.id, {
+          ...buildRecognizedResult(text, "GUEST_LIMIT_REACHED"), codeReview, documentLinks
+        });
         timer.log("limit_rejected_after_ai");
         return res.status(409).json({ error: "GUEST_LIMIT_REACHED" });
       }
@@ -808,6 +852,8 @@ router.post("/api/guest/upload", (req, res) => {
       const updatedDocument = await updateGuestDocumentProcessingResult(guestDocument.id, {
         status: "processed",
         ocrText: text,
+        codeReview,
+        documentLinks,
         aiProvider: pipeline.aiProvider,
         title: aiResult.title,
         summary: aiResult.summary,
@@ -817,8 +863,8 @@ router.post("/api/guest/upload", (req, res) => {
         tags: aiResult.tags,
         cleanText: aiResult.cleanText,
         formattedContent: aiResult.formattedContent,
-        hasTable: aiResult.hasTable,
-        hasFormulas: aiResult.hasFormulas,
+        hasTable: Boolean(ruledTable || aiResult.hasTable),
+        hasFormulas: !ruledTable && aiResult.hasFormulas,
         hasRecognitionErrors: aiResult.hasRecognitionErrors,
         corrections: aiResult.corrections,
         textQuality: aiResult.textQuality,

@@ -1,6 +1,7 @@
 // Span metadata must cover the same leaf columns exactly once. Keep the flat
 // headers for TSV and validation, and fall back to them if metadata is invalid.
 export function getTableHeaderRows(table) {
+  if (!table.headers?.length) return [];
   const fallback=()=>[(table.headers||[]).map((text,col)=>({text,col,rowSpan:1,colSpan:1}))];
   const rows=table.headerRows,columns=table.headers?.length;
   if(!Array.isArray(rows)||!rows.length||rows.length>10||!columns)return fallback();

@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { mergeFormattedFormulas } from "./mergeFormattedFormulas.js";
+import { getFormattedHtml, getFormattedText } from "./formattedClipboard.js";
+
+test("uses the same formula in the screen and both full document clipboard formats", () => {
+  const original = "=ЕСЛИ(SB2>=1,5;'Лист 2'!CS3;0)";
+  const item = { id: "1", type: "excel", anchor: original, text: "=ЕСЛИ($B2>=1,5;'Лист 2'!C$3;0)" };
+  const input = { blocks: [{ type: "paragraph", text: `Формула Excel: ${original}` }] };
+  const result = mergeFormattedFormulas(input, [item]);
+  assert.deepEqual([...result.inserted], ["1"]);
+  assert.equal(result.rendered.get(input.blocks[0].text)[1], item);
+  assert.equal(getFormattedText(result.content), `Формула Excel: ${item.text}`);
+  assert.match(getFormattedHtml(result.content), /\$B2&gt;=1,5;&#39;Лист 2&#39;!C\$3;0/u);
+  assert.equal(input.blocks[0].text, `Формула Excel: ${original}`);
+});
+
+test("keeps ambiguous, overlapping and uncertain formulas out of the formatted copy", () => {
+  const formula = { id: "1", anchor: "H2O", text: "H₂O" };
+  const input = { blocks: [{ type: "list", items: ["1) H2O", "2) H2O"] },
+    { type: "paragraph", text: "Запись CH2O. Заряд SO4 2-." }] };
+  assert.equal(mergeFormattedFormulas(input, [formula, { id: "2", anchor: "SO4 2-", text: "SO₄²⁻", uncertain: true }]).content, input);
+  const list = { blocks: [{ type: "list", items: ["1) H2O", "2) CO2"] }] };
+  const result = mergeFormattedFormulas(list, [formula]);
+  assert.equal(getFormattedText(result.content), "1. H₂O\n2. CO2");
+  assert.ok(result.rendered.has("H2O"));
+});
+
+test("replaces a verified fraction tail with the formula and preserves following prose", () => {
+  const formula = { id: "2", type: "math", anchor: "S = vot +", text: "S = v₀t + at²/2" };
+  const content = { blocks: [{ type: "paragraph", text: "Формула пути: S = vot + at2 / 2. Далее текст." }] };
+  const merged = mergeFormattedFormulas(content, [formula]);
+  assert.deepEqual([...merged.inserted], ["2"]);
+  assert.equal(getFormattedText(merged.content), "Формула пути: S = v₀t + at²/2. Далее текст.");
+  assert.deepEqual(merged.rendered.get(content.blocks[0].text), ["Формула пути: ", formula, ". Далее текст."]);
+  const differentTail = { blocks: [{ type: "paragraph", text: "Формула пути: S = vot + at2 / 3." }] };
+  assert.equal(mergeFormattedFormulas(differentTail, [formula]).content, differentTail);
+});

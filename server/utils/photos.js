@@ -12,6 +12,7 @@ import {
 import { DEFAULT_FREE_PROCESSING_LIMIT } from "../config/processingLimits.js";
 import { TABLE_ATTEMPT_LIMIT } from "../config/tableLimits.js";
 import { formatAiNotesForDisplay } from "./aiNotes.js";
+import { withRecognizedTitle } from "./recognizedTitle.js";
 import { isTableSuspected } from "./tableDetection.js";
 import { tableFailurePolicy } from "./tableFailurePolicy.js";
 import { analyzeTableFailure } from "./tableFailureAnalysis.js";
@@ -22,6 +23,7 @@ import {
 } from "./textCorrections.js";
 
 export function mapPhotoInfo(photo, { includeTableContent = false } = {}) {
+  photo = withRecognizedTitle(photo);
   const storedContent = photo.formatted_content && Array.isArray(photo.formatted_content.blocks)
     ? photo.formatted_content
     : null;
@@ -34,6 +36,8 @@ export function mapPhotoInfo(photo, { includeTableContent = false } = {}) {
     status: photo.status,
     text: photo.ocr_text || "",
     cleanText: effective.cleanText || photo.clean_text || "",
+    codeReview: photo.code_review || null,
+    documentLinks: photo.document_links || null,
     title: photo.title || "",
     displayTitle: photo.display_title || photo.title || "Запись",
     summary: photo.summary || "",
@@ -45,7 +49,7 @@ export function mapPhotoInfo(photo, { includeTableContent = false } = {}) {
     notes: formatAiNotesForDisplay(photo.ai_notes),
     formattedContent: effective.formattedContent,
     formattedAt: photo.formatted_at || null,
-    hasTable: isTableSuspected(photo),
+    hasTable: !photo.code_review?.codeOnly && isTableSuspected(photo),
     tableStatus: photo.table_status || "not_started",
     tableAttempts: Number(photo.table_attempts || 0),
     tableAttemptsLimit: TABLE_ATTEMPT_LIMIT,
@@ -58,7 +62,8 @@ export function mapPhotoInfo(photo, { includeTableContent = false } = {}) {
       {pageInventory:process.env.TABLE_PAGE_INVENTORY_ENABLED === "true"}).action,
     tableRetryAfter: photo.table_retry_after || null,
     tableExtractedAt: photo.table_extracted_at || null,
-    hasFormulas: Boolean(photo.has_formulas),
+    hasFormulas: Boolean(photo.has_formulas || photo.formulas?.items?.length),
+    formulas: photo.formulas || null,
     hasRecognitionErrors: Boolean(photo.has_recognition_errors),
     corrections: toPublicTextCorrections(corrections),
     error: photo.error_message || null,

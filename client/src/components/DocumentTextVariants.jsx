@@ -3,10 +3,17 @@ import { getAiUnavailableMessage } from "../constants/documentStatuses";
 import { buildManualFormattedContent, formatFormattedLine, nestFormattedLists } from "../utils/formattedText";
 import { FormattedList } from "./FormattedList.js";
 import { getFormattedHtml, getFormattedText } from "../utils/formattedClipboard.js";
+import { getDocumentCodeText } from "../utils/documentCodeText.js";
+import DocumentCodeBlocks, { getCodeNotes } from "./DocumentCodeBlocks";
+import DocumentLinks from "./DocumentLinks";
+import DocumentResultNotes from "./DocumentResultNotes";
 import { isRedundantFormattedVariant } from "../utils/formattedVariantVisibility.js";
 import { mergeFormattedTables, promoteDocumentTitle } from "../utils/mergeFormattedTables.js";
 import { getTableAttemptState, tableFailureMessage } from "../utils/tableAttemptState.js";
 import { getTableHeaderRows } from "../utils/tableHeaders.js";
+import { useDocumentFormulas } from "../hooks/useDocumentFormulas.js";
+import { mergeFormattedFormulas } from "../utils/mergeFormattedFormulas.js";
+import DocumentFormulas, { FormulaValue } from "./DocumentFormulas.jsx";
 import { canAutoRestoreTables, consumePendingTableRestore } from "../utils/tableFlow.js";
 import { getDocumentTables, restoreDocumentTables } from "../services/api.js";
 import { TABLE_TRIAL_LIMIT } from "../../../shared/tableLimits.mjs";
@@ -70,7 +77,7 @@ function CheckIcon() {
   );
 }
 
-function CopyButton({ label, guideLabel, guidePlacement = "above", guideAtTail = false, copied, onClick }) {
+function CopyButton({ label, guideLabel, guidePlacement = "above", guideAtTail = false, copied, disabled, onClick }) {
   const [showGuide, setShowGuide] = useState(() => !hasUsedCopyButton());
 
   useEffect(() => {
@@ -92,7 +99,7 @@ function CopyButton({ label, guideLabel, guidePlacement = "above", guideAtTail =
 
   return (
     <span className="document-page__copy-wrap">
-      {showGuide && (
+      {showGuide && guideLabel && (
         <span
           className={`document-page__copy-guide document-page__copy-guide--${guidePlacement} ${guideAtTail ? "document-page__copy-guide--tail-label" : ""}`}
           aria-hidden="true"
@@ -116,6 +123,7 @@ function CopyButton({ label, guideLabel, guidePlacement = "above", guideAtTail =
       <button
         className="document-page__copy"
         type="button"
+        disabled={disabled}
         onClick={handleCopy}
         title={copied ? "Скопировано" : label}
         aria-label={copied ? "Скопировано" : label}
@@ -179,7 +187,61 @@ function renderHighlightedText(value, highlight) {
   return parts;
 }
 
-function FormattedContent({ content, highlightedText }) {
+function getLinkedTextBody(text, title, links) {
+  let body = text.trim();
+  if (title && body.split(/\r?\n/u, 1)[0].trim() === title) {
+    body = body.slice(body.indexOf(title) + title.length).trimStart();
+  }
+  const addresses = links.flatMap(item => [item.text, item.ocrText]).filter(Boolean)
+    .sort((first, second) => second.length - first.length);
+  for (const address of new Set(addresses)) {
+    const literal = [...address].map(char => char.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
+      .join("(?:[\\t ]*\\r?\\n[\\t ]*)?");
+    body = body.replace(new RegExp(`(?<![\\p{L}\\p{N}])${literal}(?![\\p{L}\\p{N}/%_#&=+-])`, "gu"), "");
+  }
+  return body.trim();
+}
+
+function getLinkedCodeReview(review, title, links) {
+  const addresses = new Set(links.flatMap(item => [item.text, item.ocrText]).filter(Boolean));
+  return { ...review, blocks: review.blocks.flatMap(block => {
+    if (block.kind === "text") {
+      const text = getLinkedTextBody(block.text, title, links);
+      return text ? [{ ...block, text }] : [];
+    }
+    // Older OCR results can classify standalone URLs with query parameters as code.
+    const lines = block.lines.filter(line => !addresses.has(line.text.trim()));
+    if (!lines.some(line => line.text.trim())) return [];
+    return [block.kind === "program" ? block : { ...block, lines }];
+  }) };
+}
+
+function getLinksWithReview(items, codeReview) {
+  if (!items?.length || !codeReview) return items;
+  const codeLines = codeReview.blocks.flatMap(block => block.lines || []);
+  return items.map(item => {
+    const markedLines = codeLines.filter(line => line.text.trim() === item.text
+      && (line.uncertain || line.marks?.length));
+    if (!markedLines.length) return item;
+    const marks = new Set(item.marks);
+    for (const line of markedLines) {
+      const offset = line.text.length - line.text.trimStart().length;
+      for (const index of line.marks || []) {
+        if (index >= offset && index < offset + item.text.length) marks.add(index - offset);
+      }
+    }
+    return { ...item, status: item.status === "ready" ? "review" : item.status,
+      marks: marks.size ? [...marks] : item.text.split("").map((_, index) => index) };
+  });
+}
+
+function FormattedContent({ content, highlightedText, formulasByText }) {
+  function renderText(value, format = false) {
+    const parts = formulasByText?.get(value);
+    return parts ? parts.map((part, index) => typeof part === "string" ? part
+      : <span className="document-page__inline-formula" key={index}><FormulaValue formula={part} /></span>)
+      : renderHighlightedText(format ? formatFormattedLine(value) : value, highlightedText);
+  }
   return (
     <div className="document-page__formatted-content">
       {nestFormattedLists(content.blocks).map((block, index) => {
@@ -189,23 +251,23 @@ function FormattedContent({ content, highlightedText }) {
             <figure className="document-page__table-figure" key={`${block.type}-${index}`}>
               <div className="document-page__table-scroll">
                 <table className={`${block.headers.length > 4 ? "document-page__table--compact" : ""} ${headerRows.length > 1 ? "document-page__table--grouped" : ""}`.trim() || undefined}>
-                  <thead>{headerRows.map((row,rowIndex)=><tr key={rowIndex}>{row.map(cell=>(
+                  {headerRows.length > 0 && <thead>{headerRows.map((row,rowIndex)=><tr key={rowIndex}>{row.map(cell=>(
                     <th scope={cell.colSpan>1?"colgroup":"col"} colSpan={cell.colSpan} rowSpan={cell.rowSpan}
-                      key={cell.col}>{renderHighlightedText(cell.text, highlightedText)}</th>
-                  ))}</tr>)}</thead>
+                      key={cell.col}>{renderText(cell.text)}</th>
+                  ))}</tr>)}</thead>}
                   <tbody>{block.rows.map((row, rowIndex) => (
                     <tr key={rowIndex}>{row.map((cell, cellIndex) => (
                       <td key={cellIndex}
                         className={block.unverifiedCells?.some(cell=>cell.row===rowIndex&&cell.col===cellIndex)?"document-page__cell-review":undefined}
                         title={block.unverifiedCells?.find(review=>review.row===rowIndex&&review.col===cellIndex)?.reason
                           || (block.unverifiedCells?.some(cell=>cell.row===rowIndex&&cell.col===cellIndex)?"Сверьте эту ячейку с фото":undefined)}
-                      >{renderHighlightedText(cell, highlightedText)}</td>
+                      >{renderText(cell)}</td>
                     ))}</tr>
                   ))}</tbody>
                 </table>
               </div>
               {Boolean(block.unverifiedCells?.length) && (
-                <figcaption className="document-page__table-review-note">Выделенные ячейки требуют сверки с фото.</figcaption>
+                <DocumentResultNotes as="figcaption">Выделенные ячейки требуют сверки с фото.</DocumentResultNotes>
               )}
             </figure>
           );
@@ -213,7 +275,7 @@ function FormattedContent({ content, highlightedText }) {
         if (block.type === "heading") {
           return (
             <h3 key={`${block.type}-${index}`}>
-              {renderHighlightedText(formatFormattedLine(block.text), highlightedText)}
+              {renderText(block.text, true)}
             </h3>
           );
         }
@@ -221,14 +283,14 @@ function FormattedContent({ content, highlightedText }) {
         if (block.type === "list") {
           return (
             <FormattedList key={`${block.type}-${index}`} block={block}
-              renderText={(text) => renderHighlightedText(text, highlightedText)} />
+              renderText={text => renderText(text)} />
           );
         }
 
         return (
           <p key={`${block.type}-${index}`} className={block.needsReview ? "document-page__field-review" : undefined}
             title={block.needsReview ? block.reviewReason || "Сверьте эту строку с фото" : undefined}>
-            {renderHighlightedText(formatFormattedLine(block.text), highlightedText)}
+            {renderText(block.text, true)}
           </p>
         );
       })}
@@ -292,6 +354,7 @@ function DocumentTextVariants({
   textQualityMeta,
   copiedMap,
   onCopy,
+  onLinkCopySuccess,
   authProviders,
   onProviderLogin,
   onToggleCorrection,
@@ -312,7 +375,8 @@ function DocumentTextVariants({
   autoTablePending = false,
   improvementSection,
   enrichmentPending,
-  tableApi = defaultTableApi
+  tableApi = defaultTableApi,
+  formulaApi
 }) {
   const [tabSelection, setTabSelection] = useState({ documentId: null, tab: "text" });
   const [correctionHighlight, setCorrectionHighlight] = useState({ documentId: null, correctionId: "" });
@@ -323,8 +387,14 @@ function DocumentTextVariants({
   const [tableRequestError, setTableRequestError] = useState({ documentId: null, message: "" });
   const processedText = info?.cleanText || "";
   const ocrText = info?.text || "";
+  const formulaResult = useDocumentFormulas({ key: documentId, id: info?.formulaGuest ? info.id : info?.filename || documentId,
+    guest: Boolean(info?.formulaGuest), initial: info?.formulas, api: formulaApi });
+  const formulaState = formulaResult.state;
+  const formulaEntries = formulaState?.items || [];
   const originalText = improvementRequest?.originalCleanText || processedText || ocrText;
-  const originalOcrText = improvementRequest?.originalOcrText || ocrText;
+  const codeReview = info?.codeReview?.blocks?.length ? info.codeReview : null;
+  const originalOcrText = codeReview?.sourceText || improvementRequest?.originalOcrText || ocrText;
+  const textVariant = codeReview ? getDocumentCodeText(codeReview) : originalText;
   const improvedText = improvementRequest?.status === "improved"
     ? improvementRequest.improvedText || processedText
     : "";
@@ -362,29 +432,35 @@ function DocumentTextVariants({
       corrections: info?.corrections || [], allowOcrFallback: !improvedText.trim()
     })
     : { content: baseFormattedContent, merged: false };
-  const formattedContent = formattedMerge.content;
+  const formulaMerge = mergeFormattedFormulas(formattedMerge.content, formulaEntries);
+  const formattedContent = formulaMerge.content;
   const formattedText = getFormattedText(formattedContent);
-  const hideFormatted = isRedundantFormattedVariant({
+  const hideFormatted = codeReview?.codeOnly || (!formulaMerge.inserted.size && isRedundantFormattedVariant({
     content: formattedContent, text: originalText, isAuthenticated, status: info?.status,
     formattedIsRedundant: originalText === (processedText || ocrText) && !improvedText.trim()
       && info?.formattedIsRedundant === true,
     enrichmentPending, hasTable: info?.hasTable || currentTableInfo?.hasTable,
     tableStatus: currentTableInfo?.tableStatus, tableContent
-  });
+  }));
   const tableLocked = !isAuthenticated || (currentTableInfo?.tableStatus !== "ready"
     && Number(packageRemaining) + Number(giftRemaining) <= 0
     && !(tableTrialRemaining === undefined ? tableTrialAvailable : tableTrialRemaining > 0));
   const tablePending = isAuthenticated && (autoTablePending || tablePendingDocumentId === documentId)
     && currentTableInfo?.tableStatus !== "ready";
+  const linkItems = getLinksWithReview(info?.documentLinks?.items, codeReview);
+  const hasLinks = Boolean(linkItems?.length);
   const variants = [
-    ...(!hideFormatted ? [{ id: "formatted", label: "Оформленный", text: formattedText, formatted: true, locked: !isAuthenticated,
-      html: formattedContent ? getFormattedHtml(formattedContent) : undefined }] : []),
+    ...(!hideFormatted || hasLinks ? [{ id: "formatted", label: "Оформленный", text: hideFormatted ? textVariant : formattedText,
+      formatted: true, linksOnly: hideFormatted, locked: !isAuthenticated && !hideFormatted,
+      html: !hideFormatted && formattedContent ? getFormattedHtml(formattedContent) : undefined }] : []),
     ...(info?.hasTable && ["processed", "recognized"].includes(info?.status) ? [{ id: "tables", label: "Таблицы",
       text: tableReady ? getFormattedText(tableContent) : "", tables: true, locked: tableLocked,
       disabled: tableDocumentUnavailable,
       html: tableReady ? getFormattedHtml(tableContent) : undefined }] : []),
-    { id: "text", label: "Текст", text: originalText },
-    ...(originalOcrText.trim() && originalOcrText.trim() !== originalText.trim()
+    ...(!codeReview?.codeOnly && formulaState && formulaState.status !== "empty" ? [{ id: "formulas", label: "Формулы", formulas: true,
+      text: formulaEntries.map(item => item.text).join("\n") }] : []),
+    { id: "text", label: "Текст", text: textVariant },
+    ...(originalOcrText.trim() && (codeReview ? originalOcrText !== textVariant : originalOcrText.trim() !== originalText.trim())
       ? [{ id: "source", label: "Исходный (без замен)", text: originalOcrText }]
       : []),
     ...(improvedText.trim() && improvedText.trim() !== originalText.trim()
@@ -392,7 +468,7 @@ function DocumentTextVariants({
         html: improvedHasRichContent ? getFormattedHtml(improvedContent) : undefined }]
       : [])
   ];
-  const defaultTab = isAuthenticated && !enrichmentPending && !hideFormatted ? "formatted" : "text";
+  const defaultTab = isAuthenticated && !enrichmentPending && !hideFormatted && !codeReview ? "formatted" : "text";
   const requestedTab = controlledTab ?? (tabSelection.documentId === documentId ? tabSelection.tab : initialTab) ?? defaultTab;
   const activeVariant = variants.find(variant => variant.id === requestedTab && !variant.disabled)
     || variants.find(variant => variant.id === "text");
@@ -400,7 +476,7 @@ function DocumentTextVariants({
   const variantId=activeVariant.id,variantText=activeVariant.text,variantHtml=activeVariant.html;
   const copyPending=Boolean(["tables","formatted"].includes(variantId)
     && (tablePending || (currentTableInfo?.tableStatus === "ready" && !tableContent && !visibleTableError)));
-  const formattedAvailable=variants.some(v=>v.id==="formatted"&&!v.disabled&&!v.locked);
+  const formattedAvailable=variants.some(v=>v.id==="formatted"&&!v.disabled&&!v.locked&&!v.linksOnly);
   useEffect(()=>{
     onVariantReady?.({id:variantId,text:variantText,html:variantHtml,formattedAvailable,pending:copyPending});
   },[variantId,variantText,variantHtml,formattedAvailable,copyPending,onVariantReady]);
@@ -420,6 +496,22 @@ function DocumentTextVariants({
     return () => { cancelled = true; };
   }, [activeTab, documentId, info?.tableStatus, info?.tableContent, isAuthenticated, tableApi, tableResult.documentId, tableResult.info?.tableContent, tableDocumentUnavailable]);
   const readableText = activeVariant?.text || "";
+  const showTextLinks = activeTab === "text" && hasLinks;
+  const showLinks = showTextLinks || (activeVariant.formatted && hasLinks);
+  const linkedTitle = showTextLinks ? String(info?.title || "").trim() : "";
+  const displayedCode = activeTab === "text" && codeReview
+    ? (showTextLinks ? getLinkedCodeReview(codeReview, linkedTitle, linkItems) : codeReview)
+    : null;
+  const hasProgram = displayedCode?.blocks.some(block => block.kind === "program");
+  const onlyShortCodes = !hasProgram && displayedCode?.codeOnly && displayedCode.blocks.length === 1;
+  const linkedText = showTextLinks && !displayedCode ? getLinkedTextBody(readableText, linkedTitle, linkItems) : "";
+  const codeNotes = getCodeNotes(displayedCode);
+  const linkReview = showLinks && linkItems.some(item => item.status !== "ready");
+  const linkReviewFailed = showLinks && linkItems.some(item => item.status === "unavailable");
+  const qualityNote = !activeVariant.formatted && !activeVariant.tables && !activeVariant.formulas && textQualityMeta;
+  const links = showLinks && <DocumentLinks key={documentId} documentId={documentId}
+    items={linkItems} copiedMap={copiedMap} onCopy={onCopy} onCopySuccess={onLinkCopySuccess}
+    CopyButton={CopyButton} formatted={activeVariant.formatted} />;
   const copyActiveVariant = () => onCopy(`text-${activeVariant.id}`, readableText,
     activeVariant.html ? { html: activeVariant.html } : undefined);
   const corrections = Array.isArray(info?.corrections) ? info.corrections : [];
@@ -431,7 +523,9 @@ function DocumentTextVariants({
     : "";
   const showCorrections = info?.hasRecognitionErrors === true
     && corrections.length > 0
-    && !["source", "improved", "tables"].includes(activeVariant.id);
+    && !activeVariant.linksOnly
+    && !(codeReview && activeVariant.id === "text")
+    && !["source", "improved", "tables", "formulas"].includes(activeVariant.id);
 
   const handleRestoreTables = useCallback(async function handleRestoreTables() {
     if (tableDocumentUnavailable || tablePending || tableLocked || tableAttempts.disabled || tableRequestInFlight.current) return;
@@ -485,36 +579,37 @@ function DocumentTextVariants({
   return (
     <section className="document-page__text">
       <DocumentScreenStyles />
-      {variants.length > 1 && (
-        <div className="document-page__text-tabs" role="tablist" aria-label="Варианты текста">
-          {variants.map((variant) => (
-            <button
-              className={`document-page__text-tab ${activeVariant.id === variant.id ? "document-page__text-tab--active" : ""} ${variant.tables && !variant.disabled && tableAttempts.failed ? "document-page__text-tab--failed" : ""}`}
-              type="button"
-              role="tab"
-              aria-selected={activeVariant.id === variant.id}
-              disabled={variant.disabled}
-              aria-label={variant.disabled ? undefined : variant.tables && tablePending ? "Таблицы — собираем" : variant.tables && !isAuthenticated ? "Таблицы — восстановить после входа" : variant.tables && variant.locked ? "Таблицы — нужен пакет обработок" : variant.tables && tableAttempts.failed ? "Таблицы — не получилось" : variant.tables && currentTableInfo?.tableStatus !== "ready"
-                ? "Таблицы не собраны. Собрать?" : undefined}
-              title={variant.disabled ? "Сначала повторите обработку документа." : variant.tables && tablePending ? "Собираем таблицу…" : variant.tables && !isAuthenticated ? "Войдите, чтобы восстановить таблицу" : variant.tables && variant.locked ? "Пополните пакет обработок" : variant.tables && tableAttempts.failed ? "Не получилось собрать таблицы" : variant.tables && currentTableInfo?.tableStatus !== "ready"
-                ? "Таблицы не собраны. Собрать?" : undefined}
-              key={variant.id}
-              onClick={() => selectTab(variant.id)}
-            >
-              {variant.label}
-              {variant.tables && tablePending && <span className="gallery__upload-spinner upload-status-spinner" aria-hidden="true" />}
-              {variant.tables && !variant.locked && !tablePending && !variant.disabled && tableAttempts.failed && <span className="document-page__table-failed" aria-hidden="true">!</span>}
-              {variant.tables && isAuthenticated && !tablePending && !variant.disabled && !tableAttempts.failed && currentTableInfo?.tableStatus !== "ready" && (
-                <span className="document-page__table-cue" aria-hidden="true">?</span>
-              )}
-              {variant.locked && !tablePending && !variant.disabled && <LockIcon />}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="document-page__text-tabs" role="tablist" aria-label="Варианты текста">
+        {variants.map((variant) => (
+          <button
+            className={`document-page__text-tab ${activeVariant.id === variant.id ? "document-page__text-tab--active" : ""} ${variant.tables && !variant.disabled && tableAttempts.failed ? "document-page__text-tab--failed" : ""}`}
+            type="button"
+            role="tab"
+            aria-selected={activeVariant.id === variant.id}
+            disabled={variant.disabled}
+            aria-label={variant.disabled ? undefined : variant.tables && tablePending ? "Таблицы — собираем" : variant.tables && !isAuthenticated ? "Таблицы — восстановить после входа" : variant.tables && variant.locked ? "Таблицы — нужен пакет обработок" : variant.tables && tableAttempts.failed ? "Таблицы — не получилось" : variant.tables && currentTableInfo?.tableStatus !== "ready"
+              ? "Таблицы не собраны. Собрать?" : undefined}
+            title={variant.disabled ? "Сначала повторите обработку документа." : variant.tables && tablePending ? "Собираем таблицу…" : variant.tables && !isAuthenticated ? "Войдите, чтобы восстановить таблицу" : variant.tables && variant.locked ? "Пополните пакет обработок" : variant.tables && tableAttempts.failed ? "Не получилось собрать таблицы" : variant.tables && currentTableInfo?.tableStatus !== "ready"
+              ? "Таблицы не собраны. Собрать?" : undefined}
+            key={variant.id}
+            onClick={() => selectTab(variant.id)}
+          >
+            {variant.label}
+            {variant.tables && tablePending && <span className="gallery__upload-spinner upload-status-spinner" aria-hidden="true" />}
+            {variant.tables && !variant.locked && !tablePending && !variant.disabled && tableAttempts.failed && <span className="document-page__table-failed" aria-hidden="true">!</span>}
+            {variant.tables && isAuthenticated && !tablePending && !variant.disabled && !tableAttempts.failed && currentTableInfo?.tableStatus !== "ready" && (
+              <span className="document-page__table-cue" aria-hidden="true">?</span>
+            )}
+            {variant.locked && !tablePending && !variant.disabled && <LockIcon />}
+          </button>
+        ))}
+      </div>
       {tablePending && !activeVariant.tables && !activeVariant.formatted && tableProgress}
 
-      {activeVariant.tables ? (
+      {activeVariant.formulas ? (
+        <DocumentFormulas result={formulaResult} entries={formulaEntries} inserted={formulaMerge.inserted}
+          placementAvailable={Boolean(formattedMerge.content)} copiedMap={copiedMap} onCopy={onCopy} CopyButton={CopyButton} />
+      ) : activeVariant.tables ? (
         <div className="document-page__table-panel">
           {tablePending ? tableProgress : tableReady ? (
             <>
@@ -581,7 +676,8 @@ function DocumentTextVariants({
             </div>
           )}
         </div>
-      ) : activeVariant.formatted && isAuthenticated && copyPending ? (
+      ) : activeVariant.linksOnly ? null
+      : activeVariant.formatted && isAuthenticated && copyPending ? (
         <div className="document-page__formatted">
           <div className="document-page__table-message" role="status">
             <span className="gallery__upload-spinner upload-status-spinner" aria-hidden="true" />
@@ -597,7 +693,8 @@ function DocumentTextVariants({
           )}
           {formattedContent ? (
             <div className="document-page__text-body">
-              <FormattedContent content={formattedContent} highlightedText={highlightedText} />
+              <FormattedContent content={formattedMerge.content} highlightedText={highlightedText}
+                formulasByText={formulaMerge.rendered} />
               <CopyButton
                 label="Скопировать оформленный текст"
                 guideLabel="Копировать текст целиком"
@@ -619,14 +716,24 @@ function DocumentTextVariants({
         </div>
       ) : (
         <div className="document-page__text-body">
-          {activeVariant.id === "improved" && improvedHasRichContent
+          {showTextLinks
+            ? <div className="document-page__linked-text">
+              {linkedTitle && <h3>{linkedTitle}</h3>}
+              {links}
+              {displayedCode?.blocks.length > 0
+                ? <DocumentCodeBlocks review={displayedCode} copiedMap={copiedMap} onCopy={onCopy} CopyButton={CopyButton} />
+                : linkedText && <p>{renderHighlightedText(linkedText, highlightedText)}</p>}
+            </div>
+            : displayedCode
+            ? <DocumentCodeBlocks review={displayedCode} copiedMap={copiedMap} onCopy={onCopy} CopyButton={CopyButton} />
+            : activeVariant.id === "improved" && improvedHasRichContent
             ? <FormattedContent content={improvedContent} highlightedText={highlightedText} />
             : <p>{readableText
               ? renderHighlightedText(readableText, highlightedText)
               : "Текст пока не загружен."}</p>}
-          {readableText && (
+          {readableText && (showTextLinks || !onlyShortCodes) && (
             <CopyButton
-              label="Скопировать текст"
+              label={hasProgram && displayedCode.codeOnly ? "Скопировать программный код" : "Скопировать текст"}
               guideLabel="Копировать текст целиком"
               copied={Boolean(copiedMap?.[`text-${activeVariant.id}`])}
               onClick={copyActiveVariant}
@@ -635,11 +742,7 @@ function DocumentTextVariants({
         </div>
       )}
 
-      {!activeVariant.formatted && !activeVariant.tables && textQualityMeta && (
-        <p className="document-page__quality">
-          Пометка: {textQualityMeta.label.toLowerCase()}
-        </p>
-      )}
+      {activeVariant.formatted && links}
 
       {showCorrections && (
         <TextCorrections
@@ -650,9 +753,17 @@ function DocumentTextVariants({
           error={correctionError}
         />
       )}
-      {improvementSection && !["source", "tables"].includes(activeVariant.id) && (
+      {improvementSection && !["source", "tables", "formulas"].includes(activeVariant.id) && (
         <div className="document-page__improvement-inline">{improvementSection}</div>
       )}
+      {(linkReview || codeNotes.failed || codeNotes.uncertain || codeNotes.indentation || qualityNote) && <DocumentResultNotes>
+        {linkReview && <p>Сверьте отмеченные ссылки с фото.</p>}
+        {linkReviewFailed && <p>Для части ссылок автоматическая сверка не удалась. Показан текст распознавания.</p>}
+        {codeNotes.failed && <p role="status">Перепроверка кода не удалась. Показан текст распознавания.</p>}
+        {codeNotes.uncertain && <p>Сверьте выделенные места с фото.</p>}
+        {codeNotes.indentation && <p>Сверьте пробелы и табуляцию в отступах, если это важно для программы.</p>}
+        {qualityNote && <p>Пометка: {textQualityMeta.label.toLowerCase()}</p>}
+      </DocumentResultNotes>}
     </section>
   );
 }

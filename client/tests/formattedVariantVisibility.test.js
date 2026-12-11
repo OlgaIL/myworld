@@ -45,6 +45,8 @@ test("formatted tab is hidden only for an exact duplicate of plain paragraphs", 
       { name: "single block with internal blank lines is kept conservatively", info: { formattedContent: {
         blocks: [paragraph(base.cleanText)] } }, visible: true },
       { name: "plain fallback generated from the same text adds no structure", info: { formattedContent: null }, visible: false },
+      { name: "short numeric result keeps the Text tab for a guest", authenticated: false, visible: false,
+        info: { cleanText: "548997564", text: "548997564", formattedIsRedundant: true } },
       { name: "empty result is not called a duplicate", info: { cleanText: "", text: "", formattedContent: null }, visible: true },
       { name: "original OCR tab is preserved when formatted duplicate disappears", info: { text: "Другой исходный OCR" }, visible: false, source: true },
       { name: "guests and signed-in users share the same order with different default tabs",
@@ -79,11 +81,35 @@ test("formatted tab is hidden only for an exact duplicate of plain paragraphs", 
       }
       if (!scenario.visible) {
         assert.doesNotMatch(html, /class="document-page__formatted"/u);
-        assert.ok(html.includes("Первый абзац."));
-        assert.ok(!tabs.length || tabs.some(tab => tab.label === "Текст" && tab.selected));
+        assert.ok(html.includes(info.cleanText.split("\n")[0]));
+        assert.deepEqual(tabs.filter(tab => tab.selected), [{ label: "Текст", selected: true }]);
+        if (!scenario.source) assert.equal(tabs.length, 1);
       }
       if (scenario.source) assert.ok(tabs.some(tab => tab.label === "Исходный (без замен)"));
       assert.equal(JSON.stringify(info), before, "display must not modify the saved result");
+    });
+    await t.test("formula review notes sit below the formula list and review action", () => {
+      const html = renderToStaticMarkup(createElement(DocumentTextVariants, {
+        documentId: "formula-notes", isAuthenticated: true, initialTab: "formulas", onCopy: () => true,
+        info: { ...base, formulas: { status: "ready", hasSuggested: true, canRetry: true,
+          items: [{ id: "1", type: "excel", text: "=A1+1", uncertain: true }] } }
+      }));
+      assert.match(html, /<code>=A1\+1<\/code>[\s\S]*Проверить по фото[\s\S]*class="document-page__result-notes"[\s\S]*Сверьте символы с фото/u);
+      assert.match(html, /class="document-page__formula-card"[\s\S]*>1\.<\/span>[\s\S]*<code>=A1\+1<\/code>[\s\S]*title="Скопировать формулу"[\s\S]*class="document-page__formula-type">Excel/u);
+    });
+    await t.test("a whole program uses only the document copy control even when OCR divides it", () => {
+      const first = { kind: "program", lines: [{ text: "def show(value):" }, { text: "\tprint(value)" }] };
+      for (const codeReview of [{ codeOnly: true, blocks: [first] }, {
+        codeOnly: false, blocks: [first, { kind: "text", text: "line" },
+          { kind: "program", lines: [{ text: "\treturn value" }] }]
+      }]) {
+        const html = renderToStaticMarkup(createElement(DocumentTextVariants, {
+          documentId: "program-copy", isAuthenticated: true, initialTab: "text", onCopy: () => true,
+          info: { ...base, codeReview }
+        }));
+        assert.equal([...html.matchAll(/title="Скопировать (?:программный код|текст)"/gu)].length, 1);
+        assert.match(html, /<\/pre>[\s\S]*class="document-page__copy-wrap"/u);
+      }
     });
   } finally { await vite.close(); }
 });

@@ -45,6 +45,16 @@ export function createOcrReviewRouter({ requireAdmin, service = createOcrReviewS
     res.json(result);
   }
   router.post("/cases/:id/process", (req, res) => execute(req, res, () => service.process(req.params.id, req.body.audience)));
+  router.post("/cases/:id/formulas", async (req, res) => {
+    const processed = cache.get(key(req));
+    if (!processed || Date.now() - processed.createdAt > 30 * 60 * 1000) {
+      return res.status(409).json({ error: "OCR_REVIEW_RUN_EXPIRED" });
+    }
+    try {
+      const { info } = await processed.promise;
+      return res.json({ formulas: service.formulas(req.params.id, info, req.body.start === true) });
+    } catch { return res.status(409).json({ error: "OCR_REVIEW_RUN_EXPIRED" }); }
+  });
   router.post("/cases/:id/tables", async (req, res) => {
     const processed = cache.get(key(req));
     if (!processed || Date.now() - processed.createdAt > 30 * 60 * 1000) {

@@ -77,7 +77,19 @@
 .document-page__table-full-text button:hover,
 .document-page__table-full-text button:focus-visible { color: #111827; }
 .document-page__table-scroll td.document-page__cell-review { background: #fff2c7; }
-.document-page__table-review-note { color: #606060; font-size: 14px; line-height: 1.4; margin-top: 18px; }
+.document-page__result-notes {
+  color: #606060;
+  font-size: 14px;
+  line-height: 1.4;
+  margin-top: 18px;
+}
+.document-page__result-notes p { margin: 0; }
+.document-page__text .document-page__result-notes p { color: inherit; line-height: inherit; }
+.document-page__result-notes p + p { margin-top: 4px; }
+.document-page__linked-text { flex: 1; min-width: 0; }
+.document-page__linked-text h3 { font-size: 1rem; }
+.document-page__linked-text > p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.document-page__linked-text > .document-code { margin-top: 12px; }
 
 .document-page__text-tabs .document-page__text-tab--failed {
   color: #b42318;

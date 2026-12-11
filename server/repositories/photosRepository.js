@@ -194,7 +194,9 @@ async function updatePhotoProcessingResultWithExecutor(execute, id, updates) {
     aiNotes,
     errorMessage,
     processedAt = null,
-    corrections
+    corrections,
+    codeReview,
+    documentLinks
   } = updates;
 
   const result = await execute(
@@ -220,6 +222,8 @@ async function updatePhotoProcessingResultWithExecutor(execute, id, updates) {
         error_message = $18,
         processed_at = $19,
         corrections = coalesce($20, corrections),
+        code_review = coalesce($21, code_review),
+        document_links = coalesce($22, document_links),
         updated_at = now()
       where id = $1
       returning *
@@ -244,7 +248,9 @@ async function updatePhotoProcessingResultWithExecutor(execute, id, updates) {
       aiNotes,
       errorMessage,
       processedAt,
-      Array.isArray(corrections) ? JSON.stringify(corrections) : null
+      Array.isArray(corrections) ? JSON.stringify(corrections) : null,
+      codeReview ? JSON.stringify(codeReview) : null,
+      documentLinks ? JSON.stringify(documentLinks) : null
     ]
   );
 

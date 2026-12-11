@@ -3,6 +3,8 @@ import test from "node:test";
 import { tablesToContent, validateTableLayout, validateTablePayload } from "../services/documentTableService.js";
 import { isTableSuspected } from "../utils/tableDetection.js";
 import { findBorderlessValueTable, hasAlignedShortValueRows } from "../utils/borderlessTable.js";
+import { findNumericTable } from "../utils/numericTable.js";
+import { enrichWithVerifiedOcrLayout } from "../services/ocrLayoutService.js";
 import { locateTableLayouts } from "../utils/tableLayout.js";
 
 const table = {
@@ -34,6 +36,19 @@ function tableAnnotations() {
   return words;
 }
 
+test("rebuilds aligned numeric rows without a header and corrects unreadable metadata", async () => {
+  const rows = [["192", "43", "8"], ["189", "113", "28"], ["34785", "86", "20"],
+    ["35033", "81", "21"], ["34869", "147", "37"]];
+  const words = rows.flatMap((row, i) => row.map((value, col) => annotation(value, 65 + col * 160, 10 + i * 33)));
+  const layout = { text: rows.flat().join("\n"), textAnnotations: [annotation("page", 0, 0), ...words] };
+  assert.deepEqual(findNumericTable(layout), { headers: [], rows });
+  assert.equal(isTableSuspected({ ocr_text: layout.text }, layout), true);
+  assert.equal(findNumericTable({ ...layout, textAnnotations: layout.textAnnotations.slice(0, -1) }), null);
+  const enrich = async () => ({ title: "Неразборчивый текст", textQuality: "no_meaningful_text",
+    notes: "Набор чисел без смысловой нагрузки.", hasTable: false });
+  assert.deepEqual(await enrichWithVerifiedOcrLayout(layout.text, {}, { layout, enrich }),
+    { title: "Таблица с числами", textQuality: "", notes: "", hasTable: true });
+});
 test("pairs right-aligned measurements with wrapped labels and reference lines", () => {
   const words = [annotation("page", 0, 0), annotation("Документ", 30, 30)];
   for (const [index, label] of ["Т4 свободный", "Второй", "Третий", "Четвёртый", "Пятый"].entries()) {

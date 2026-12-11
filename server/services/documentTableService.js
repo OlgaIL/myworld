@@ -10,6 +10,9 @@ import { matchesOcrLayout } from "../utils/ocrLayout.js";
 import { loadPhotoOcrLayout } from "./ocrLayoutService.js";
 import { extractGoogleOcrResult, readGoogleOcrImage } from "./ocrService.js";
 import { findBorderlessValueTable } from "../utils/borderlessTable.js";
+import { findNumericTable } from "../utils/numericTable.js";
+import { findSkewedTableGrid } from "../utils/skewedTableGrid.js";
+import { isTableSuspected } from "../utils/tableDetection.js";
 import { providerRetryAfter } from "../utils/tableFailurePolicy.js";
 import { locateTableLayouts, tableSourceRanges } from "../utils/tableLayout.js";
 import { analyzeTableFailure, tableRepairInstruction } from "../utils/tableFailureAnalysis.js";
@@ -248,7 +251,7 @@ export async function photoWithTableHeaderRows(photo, { loadLayout = loadPhotoOc
   const content=photo.table_content;
   if(photo.table_status!=="ready"||!Array.isArray(content?.blocks))return photo;
   const tables=content.blocks.filter(block=>block.type==="table");
-  if(!tables.length||tables.every(table=>table.headerRows))return photo;
+  if(!tables.length||tables.every(table=>table.headerRows || table.headers?.length === 0))return photo;
   try {
     const image=await fs.readFile(await resolveImage(photo.storage_path)),layout=await loadLayout(photo);
     if(!matchesOcrLayout(layout,image))return photo;
@@ -310,8 +313,6 @@ export async function extractDocumentTables(photo, { config = getDocumentTableOp
         ...(inventoryRegions ? { inventory:{count:inventoryRegions.length,columns:inventoryRegions.map(r=>r.columnCount)} } : {}),
         ...(diagnostic ? { diagnostic } : {}), ...(repairDiagnostic ? { repairDiagnostic } : {}) } };
   };
-  const configError = timewebConfigurationError(config);
-  if (configError) return describe({ status: "error", code: configError }, "configuration");
   let sources;
   try { sources = validateTableSources(photo.formatted_content); }
   catch { return describe({ status: "review", code: "TABLE_ANCHOR_MISMATCH" }, "placement"); }
@@ -335,7 +336,33 @@ export async function extractDocumentTables(photo, { config = getDocumentTableOp
   if (savedLayout.textAnnotations.length < 2) {
     return describe({ status: "review", code: "TABLE_OCR_LAYOUT_UNAVAILABLE" }, "source");
   }
+  function coordinateResult(table, sourcePhase) {
+    phase = sourcePhase;
+    const content = tablesToContent([{ ...table, tableId: "table-1" }]);
+    content.documentContent = { blocks: content.blocks };
+    content.placement = "ocr";
+    return describe({ status: "ready", code: null, content });
+  }
+  const canUseCoordinates = !sources.length && savedLayout.text === photo.ocr_text;
+  const numeric = canUseCoordinates && findNumericTable(savedLayout);
+  if (numeric) return coordinateResult(numeric, "numeric_coordinates");
   imageGrid = await buildGrid(imageBuffer, savedLayout);
+  if (canUseCoordinates && !isTableSuspected(photo, savedLayout) && imageGrid.tables.length === 1) {
+    const [grid] = imageGrid.tables;
+    const columnCount = grid.xs.length - 1;
+    const rowCount = grid.ys.length - 1;
+    if (grid.cells.length === columnCount * rowCount && grid.cells.every(cell => cell.colSpan === 1 && cell.rowSpan === 1)) {
+      const rows = Array.from({ length: rowCount }, (_, row) => grid.cells
+        .filter(cell => cell.row === row).map(cell => cell.text));
+      return coordinateResult({ headers: [], rows }, "image_grid_coordinates");
+    }
+  }
+  if (canUseCoordinates && imageGrid.status === "none" && savedLayout.textAnnotations.length >= 7) {
+    const skewed = await findSkewedTableGrid(imageBuffer, savedLayout);
+    if (skewed) return coordinateResult(skewed, "skewed_grid_coordinates");
+  }
+  const configError = timewebConfigurationError(config);
+  if (configError) return describe({ status: "error", code: configError }, "configuration");
   const borderless = imageGrid.status === "none" && !sources.length && findBorderlessValueTable(savedLayout);
   if (borderless) {
     phase = "borderless_coordinates";

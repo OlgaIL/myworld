@@ -278,6 +278,13 @@ export function getDocumentTables(id) {
     .then((res) => res.data);
 }
 
+export async function requestDocumentFormulas(id, { guest, start } = {}) {
+  const root = guest ? "/api/guest/documents" : "/api/photos";
+  const url = `${API_URL}${root}/${encodeURIComponent(id)}/formulas`;
+  const response = start ? await axios.post(url) : await axios.get(url);
+  return response.data.formulas;
+}
+
 export function setPhotoCorrectionApplied(documentId, correctionId, applied) {
   return axios
     .patch(

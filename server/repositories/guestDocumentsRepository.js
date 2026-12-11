@@ -173,6 +173,8 @@ export async function replaceGuestDocumentUpload(id, {
         tags = '[]'::jsonb,
         clean_text = '',
         formatted_content = '{}'::jsonb,
+        code_review = null,
+        document_links = null,
         formatted_at = null,
         has_table = false,
         has_formulas = false,
@@ -213,7 +215,9 @@ export async function updateGuestDocumentProcessingResult(id, updates) {
     aiNotes,
     errorMessage,
     processedAt = null,
-    corrections
+    corrections,
+    codeReview,
+    documentLinks
   } = updates;
 
   const result = await query(
@@ -240,6 +244,8 @@ export async function updateGuestDocumentProcessingResult(id, updates) {
         error_message = $19,
         processed_at = $20,
         corrections = coalesce($21, corrections),
+        code_review = coalesce($22, code_review),
+        document_links = coalesce($23, document_links),
         updated_at = now()
       where id = $1
       returning *
@@ -265,7 +271,9 @@ export async function updateGuestDocumentProcessingResult(id, updates) {
       aiNotes,
       errorMessage,
       processedAt,
-      Array.isArray(corrections) ? JSON.stringify(corrections) : null
+      Array.isArray(corrections) ? JSON.stringify(corrections) : null,
+      codeReview ? JSON.stringify(codeReview) : null,
+      documentLinks ? JSON.stringify(documentLinks) : null
     ]
   );
 

@@ -1,0 +1,33 @@
+.document-links {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #d9dfe8;
+}
+
+.document-links h3 {
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.document-links__list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.document-links__item {
+  min-width: 0;
+}
+
+.document-links__line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.document-links__line > .document-page__copy-wrap { flex: 0 0 auto; }
+
+.document-links__address { min-width: 0; overflow-wrap: anywhere; }
+.document-links__address mark { background: #ffebac; }

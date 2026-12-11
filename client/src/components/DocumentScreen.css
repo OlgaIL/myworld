@@ -224,6 +224,10 @@
   white-space: pre-wrap;
 }
 
+.document-page__text h3 {
+  margin: 0 0 18px;
+}
+
 .document-page__improvement-inline {
   border-top: 1px solid #dfe4ec;
   margin-top: 4px;
@@ -304,7 +308,7 @@
 }
 
 .document-page__formatted-content h3 {
-  margin: 22px 0 16px;
+  margin-top: 22px;
   color: #111827;
   font-size: 17px;
 }

@@ -3,7 +3,9 @@ import { query, withTransaction } from "../db/index.js";
 import { DOCUMENT_PAGE_LIMIT } from "../config/documentLimits.js";
 import { loadDocuments, loadDocumentActivity, lockDocumentRows, createDocumentForPage, resolveDocumentLocation } from "../repositories/documentsRepository.js";
 import { mapPhotoInfo } from "../utils/photos.js";
+import { withRecognizedTitle } from "../utils/recognizedTitle.js";
 import { withCachedTableDetection } from "./ocrLayoutService.js";
+import { withDocumentFormulas } from "./documentFormulaService.js";
 
 export class DocumentError extends Error {
   constructor(code, status = 409) { super(code); this.code = code; this.status = status; }
@@ -32,7 +34,7 @@ export function mapDocument(row, { detail = false } = {}) {
   const pages = row.pages || [];
   // The current first page is the header source. Stored creation snapshots are
   // retained for compatibility, but cannot override a new first page after edits.
-  const header = pages[0] || row;
+  const header = withRecognizedTitle(pages[0] || row);
   const tags = [...new Set(pages.flatMap(p => Array.isArray(p.tags) ? p.tags : []))];
   const counts = {};
   for (const page of pages) counts[page.status] = (counts[page.status] || 0) + 1;
@@ -72,7 +74,7 @@ export async function getDocument(userId, id) {
   id = documentId(id);
   const row = (await loadDocuments(userId, [id]))[0];
   if (row) {
-    const pages = await Promise.all((row.pages || []).map(page => withCachedTableDetection(page)));
+    const pages = await Promise.all((row.pages || []).map(async page => withDocumentFormulas(await withCachedTableDetection(page))));
     return mapDocument({ ...row, pages }, { detail: true });
   }
   const location = await resolveDocumentLocation(userId, { documentId: id });

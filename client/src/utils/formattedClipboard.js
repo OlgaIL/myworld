@@ -14,7 +14,7 @@ function htmlWithLineBreaks(value) {
 export function getFormattedText(content) {
   return (content?.blocks || []).map((block) => {
     if (block.type === "table") {
-      return [block.headers, ...block.rows]
+      return (block.headers.length ? [block.headers, ...block.rows] : block.rows)
         .map((row) => row.map(formatFormattedLine).join("\t")).join("\n");
     }
     if (block.type === "list") {
@@ -44,7 +44,7 @@ export function getFormattedHtml(content) {
       const headers = getTableHeaderRows(block).map(row=>`<tr>${row.map(header=>cell("th",header.text,
         ` colspan="${header.colSpan}" rowspan="${header.rowSpan}" scope="${header.colSpan>1?'colgroup':'col'}"`)).join("")}</tr>`).join("");
       const rows = block.rows.map((row) => `<tr>${row.map((value) => cell("td", value)).join("")}</tr>`).join("");
-      return `<table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;font-size:${compact?'9pt':'10.5pt'};"><thead>${headers}</thead><tbody>${rows}</tbody></table>`;
+      return `<table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;font-size:${compact?'9pt':'10.5pt'};">${headers ? `<thead>${headers}</thead>` : ""}<tbody>${rows}</tbody></table>`;
     }
     if (block.type === "list") {
       return listHtml(block);

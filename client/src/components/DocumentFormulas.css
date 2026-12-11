@@ -1,0 +1,53 @@
+.document-page__formulas {
+  display: grid;
+  gap: 16px;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.document-page__formula-card {
+  min-width: 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: #eceff3;
+}
+
+.document-page__formula-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) auto;
+  align-items: center;
+  justify-content: start;
+  gap: 12px;
+}
+
+.document-page__formula-number {
+  color: #606060;
+  font-variant-numeric: tabular-nums;
+}
+
+.document-page__formula-value {
+  min-width: 0;
+  padding-block: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.document-page__formula-value .katex {
+  white-space: normal;
+}
+
+.document-page__formula-type {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #d5dbe3;
+  color: #606060;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.document-page__formula-value code,
+.document-page__inline-formula code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
