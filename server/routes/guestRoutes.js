@@ -26,7 +26,7 @@ import {
   processImageWithPipeline
 } from "../services/processingPipelineService.js";
 import { getGuestDocumentAccess, getGuestDocumentExpiryDate, getGuestUploadGuardError, GUEST_SESSION_COOKIE_NAME, isGuestDocumentExpired, mapGuestDocumentInfo, parseCookies } from "../utils/guest.js";
-import { detectVerifiedSkewedTable, enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout, withCachedTableDetection } from "../services/ocrLayoutService.js";
+import { detectVerifiedSkewedTable, enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout, withCachedTableDetection, withRecoveredAnswerWorksheet } from "../services/ocrLayoutService.js";
 import { readFormulaState, startDocumentFormulas } from "../services/documentFormulaService.js";
 import { codeOnlyProcessingResult, reviewDocumentCodes } from "../services/documentCodeService.js";
 import { reviewDocumentLinks } from "../services/documentLinkService.js";
@@ -289,7 +289,8 @@ async function buildGuestStateForSession(guestSession, req) {
   const guestDocuments = await listGuestDocumentsBySessionId(guestSession.id, authenticatedUserId(req));
   const resolvedDocuments = await Promise.all(guestDocuments.map(async document => {
     const { record, guest } = await guestFormulaOwner(document);
-    return { ...await withCachedTableDetection(document, { guest: true }),
+    const restored = await withRecoveredAnswerWorksheet(document, { guest: true });
+    return { ...await withCachedTableDetection(restored, { guest: true }),
       formulas: record ? await readFormulaState(record, { guest }) : null };
   }));
   return buildGuestStateResponse({ guestSession, guestDocuments: resolvedDocuments });
@@ -815,7 +816,7 @@ router.post("/api/guest/upload", (req, res) => {
         return res.status(200).json(await buildGuestStateForSession(guestSession, req));
       }
 
-      const aiResult = codeReview?.codeOnly ? codeOnlyProcessingResult(text) : numericResult || await enrichGuestDocumentWithAi({
+      const aiResult = codeReview?.codeOnly ? codeOnlyProcessingResult(text, codeReview) : numericResult || await enrichGuestDocumentWithAi({
         text,
         timer, layout: ocrResult.layout || null, document: guestDocument
       });

@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import axios from "axios";
 import OpenAI from "openai";
+import { hasLetteredItems, restoreLetteredLists } from "../../shared/letteredList.mjs";
 import { validateTableSources } from "../utils/tableAnchors.js";
 import { processTimeweb } from "./timewebAiService.js";
 import {
@@ -344,7 +345,7 @@ function normalizeListBlock(block) {
     && numberedItems.every((match, index) => (
       index === 0 || Number(match[1]) === Number(numberedItems[index - 1][1]) + 1
     ));
-  const ordered = block.ordered === true || (block.ordered !== false && hasSequentialMarkers);
+  const ordered = !hasLetteredItems(items) && (block.ordered === true || (block.ordered !== false && hasSequentialMarkers));
   const inferredStart = hasSequentialMarkers ? Number(numberedItems[0][1]) : 1;
   const explicitStart = Number.isInteger(block.start) && block.start > 0 ? block.start : inferredStart;
   const start = block.ordered === true ? explicitStart : inferredStart;
@@ -457,9 +458,12 @@ export function compactFormattedTextToContent(value) {
 export function formattedContentToText(content) {
   return (content?.blocks || []).map((block) => {
     if (block.type === "list") {
-      return block.items.map((item, index) => (
-        `${"  ".repeat(block.level || 0)}${block.ordered ? `${Number(block.start || 1) + index}.` : "-"} ${item}`
-      )).join("\n");
+      const lettered = hasLetteredItems(block.items);
+      const indent = "  ".repeat(block.level || 0);
+      return block.items.map((item, index) => {
+        const prefix = lettered ? "" : block.ordered ? `${Number(block.start || 1) + index}. ` : "- ";
+        return indent + prefix + item;
+      }).join("\n");
     }
 
     return block.text || "";
@@ -514,10 +518,10 @@ export function parseAIResponse(raw, { sourceText = "", correctionHints = [], re
     const parsed = JSON.parse(jsonString);
     const resolvedSourceText = sourceText || parsed.ocrText || "";
     const compactFormattedContent = compactFormattedTextToContent(parsed.formattedText);
-    const formattedContent = normalizeFormattedContent(
+    const formattedContent = restoreLetteredLists(normalizeFormattedContent(
       compactFormattedContent.blocks.length > 0 ? compactFormattedContent : parsed.formattedContent,
       parsed.cleanText
-    );
+    ), resolvedSourceText);
     const cleanText = formattedContentToText(formattedContent);
     const tableSources = validateTableSources(formattedContent, { required: requireTableAnchors && parsed.hasTable === true });
     const textQuality = normalizeTextQuality(parsed.textQuality);

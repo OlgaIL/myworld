@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Fragment as ReactFragment, useCallback, useEffect, useId, useRef, useState } from "react";
 import { getAiUnavailableMessage } from "../constants/documentStatuses";
 import { buildManualFormattedContent, formatFormattedLine, nestFormattedLists } from "../utils/formattedText";
 import { FormattedList } from "./FormattedList.js";
 import { getFormattedHtml, getFormattedText } from "../utils/formattedClipboard.js";
+import { splitAnswerBlanks } from "../utils/answerBlanks.js";
 import { getDocumentCodeText } from "../utils/documentCodeText.js";
 import DocumentCodeBlocks, { getCodeNotes } from "./DocumentCodeBlocks";
 import DocumentLinks from "./DocumentLinks";
@@ -17,6 +18,7 @@ import DocumentFormulas, { FormulaValue } from "./DocumentFormulas.jsx";
 import { canAutoRestoreTables, consumePendingTableRestore } from "../utils/tableFlow.js";
 import { getDocumentTables, restoreDocumentTables } from "../services/api.js";
 import { TABLE_TRIAL_LIMIT } from "../../../shared/tableLimits.mjs";
+import { restoreLetteredLists } from "../../../shared/letteredList.mjs";
 import {
   COPY_GUIDE_USED_EVENT,
   hasUsedCopyButton,
@@ -236,11 +238,18 @@ function getLinksWithReview(items, codeReview) {
 }
 
 function FormattedContent({ content, highlightedText, formulasByText }) {
+  function renderProse(text) {
+    return splitAnswerBlanks(text).map((part, index) => index % 2 === 0
+      ? <ReactFragment key={index}>{renderHighlightedText(part, highlightedText)}</ReactFragment>
+      : <span className="document-page__answer-blank" key={index}><span>{part}</span></span>);
+  }
+
   function renderText(value, format = false) {
     const parts = formulasByText?.get(value);
-    return parts ? parts.map((part, index) => typeof part === "string" ? part
+    return parts ? parts.map((part, index) => typeof part === "string"
+      ? <ReactFragment key={index}>{renderProse(part)}</ReactFragment>
       : <span className="document-page__inline-formula" key={index}><FormulaValue formula={part} /></span>)
-      : renderHighlightedText(format ? formatFormattedLine(value) : value, highlightedText);
+      : renderProse(format ? formatFormattedLine(value) : String(value ?? ""));
   }
   return (
     <div className="document-page__formatted-content">
@@ -402,7 +411,7 @@ function DocumentTextVariants({
   const improvedHasRichContent = improvedContent?.blocks.some((block) => ["table", "list"].includes(block.type));
   const storedFormattedContent = Array.isArray(info?.formattedContent?.blocks)
     && info.formattedContent.blocks.length > 0
-    ? info.formattedContent
+    ? restoreLetteredLists(info.formattedContent, ocrText)
     : null;
   const rawFormattedContent = isAuthenticated && !enrichmentPending
     ? improvedText.trim()

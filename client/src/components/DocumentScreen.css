@@ -328,6 +328,18 @@
   color: #364152;
 }
 
+.document-page__answer-blank {
+  display: inline-block;
+  max-inline-size: 100%;
+  overflow: clip;
+  white-space: nowrap;
+  border-bottom: 1px solid currentColor;
+}
+
+.document-page__answer-blank > span {
+  color: transparent;
+}
+
 .document-page__formatted-content li {
   margin-bottom: 5px;
   line-height: 1.5;

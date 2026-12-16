@@ -40,6 +40,31 @@ test("ordered lists retain their starting number in both clipboard formats", () 
   assert.equal(getFormattedText(value), "4. Первый\n5. Второй");
 });
 
+test("lettered lists copy labels with their original case in plain text and HTML", () => {
+  const value = { blocks: [
+    { type: "list", ordered: true, items: ["a) Question", "b) Another question"] },
+    { type: "list", ordered: false, items: ["A) Yes", "B) No", "C) Perhaps"] }
+  ] };
+  assert.equal(getFormattedText(value), "a) Question\nb) Another question\n\nA) Yes\nB) No\nC) Perhaps");
+  assert.match(getFormattedHtml(value), />a\) Question<\/p><p[^>]*>b\) Another question<\/p>/u);
+  assert.match(getFormattedHtml(value), />A\) Yes<\/p><p[^>]*>B\) No<\/p><p[^>]*>C\) Perhaps<\/p>/u);
+  assert.doesNotMatch(getFormattedHtml(value), /<(?:ol|ul)\b/u);
+});
+
+test("answer blanks survive formatted copy across languages without changing an ellipsis", () => {
+  const content = { blocks: [
+    { type: "paragraph", text: "What ........ it say? I wonder..." },
+    { type: "list", items: ["a) Вставьте слово: ...... .", "b) Допишите ___ и сохраните file___name."] },
+    { type: "table", headers: ["Ответ"], rows: [["....."]] }
+  ] };
+  assert.equal(getFormattedText(content),
+    "What ________ it say? I wonder...\n\na) Вставьте слово: ______ .\nb) Допишите ___ и сохраните file___name.\n\nОтвет\n_____");
+  const html = getFormattedHtml(content);
+  assert.match(html, /What ________ it say\? I wonder\.\.\./u);
+  assert.match(html, /a\) Вставьте слово: ______ \./u);
+  assert.match(html, />_____<\/td>/u);
+});
+
 test("formatted code keeps case, punctuation and whitespace in both clipboard formats", () => {
   const source = "if (ready) {\n  fahrenheit = object.value;\n}\nconst file = 'java_args.txt';";
   const value = { blocks: [{ type: "paragraph", text: source }] };

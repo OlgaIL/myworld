@@ -11,6 +11,32 @@ import { hasCoordinateRequisiteTable, isTableSuspected } from "../utils/tableDet
 import { buildTableImageGrid } from "../utils/tableImageGrid.js";
 import { findSkewedTableGrid } from "../utils/skewedTableGrid.js";
 import { findNumericTable, NO_MEANING_NOTE, NUMERIC_TABLE_TITLE, UNREADABLE_TEXT_TITLE } from "../utils/numericTable.js";
+import { isAnswerWorksheet, recoverAnswerWorksheet } from "../utils/answerWorksheet.js";
+import { formattedContentToText } from "../utils/textCorrections.js";
+
+async function recoverWorksheet(layout, path, readImage = fs.readFile) {
+  if (!path || !isAnswerWorksheet(layout?.text)) return null;
+  try { return await recoverAnswerWorksheet(layout, await readImage(path)); }
+  catch { return null; }
+}
+
+export async function withRecoveredAnswerWorksheet(document, { guest = false } = {}) {
+  if (document.status !== "processed" || !isAnswerWorksheet(document.ocr_text)) return document;
+  let image;
+  const layout = await loadVerifiedOcrLayout(document, {
+    guest,
+    acceptLayout: cached => cached.text === document.ocr_text,
+    readImage: async source => {
+      image = await fs.readFile(await managedFile(source, guest ? ["guests", "legacy"] : ["users", "legacy"]));
+      return image;
+    }
+  });
+  const formatted = layout && await recoverWorksheet(layout, document.storage_path, async () => image);
+  if (!formatted) return document;
+  const cleanText = formattedContentToText(formatted);
+  if (cleanText === formattedContentToText(document.formatted_content)) return document;
+  return { ...document, formatted_content: formatted, clean_text: cleanText, corrections: [] };
+}
 
 async function hasImageTable(image, layout) {
   const grid = await buildTableImageGrid(image, layout);
@@ -65,7 +91,8 @@ export async function withCachedTableDetection(document, {
 
 // Retrying formatting must only read an existing, owned cache: never invoke OCR.
 export async function loadRequisiteOcrLayout(document, { env = process.env, ...options } = {}) {
-  if (!isRequisiteLayoutEnabled(env) && !isStatementHeadingOrderEnabled(env) && !isTimewebWorksheetEnabled(env)) return null;
+  if (!isAnswerWorksheet(document?.ocr_text) && !isRequisiteLayoutEnabled(env)
+    && !isStatementHeadingOrderEnabled(env) && !isTimewebWorksheetEnabled(env)) return null;
   return loadVerifiedOcrLayout(document, options);
 }
 
@@ -99,6 +126,8 @@ export async function enrichWithVerifiedOcrLayout(text, pipeline, {
     layout, layoutVerified: Boolean(layout), trigger, persistMetrics, ...(sourceImage ? { sourceImage } : {})
   });
   if (result.error) return result;
+  const worksheet = layout?.text === text && await recoverWorksheet(layout, sourceImage?.path);
+  if (worksheet) return { ...result, formattedContent: worksheet, cleanText: formattedContentToText(worksheet), corrections: [] };
   const noMeaning = result.textQuality === "no_meaningful_text";
   const unreadableTitle = result.title === UNREADABLE_TEXT_TITLE;
   if ((noMeaning || unreadableTitle) && layout?.text === text && findNumericTable(layout)) {

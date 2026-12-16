@@ -1,3 +1,5 @@
+import { hasLetteredItems, restoreLetteredLists } from "../../shared/letteredList.mjs";
+
 export const GENERIC_RECOGNITION_NOTE = "В исходном тексте присутствуют ошибки распознавания и опечатки.";
 
 const MAX_CORRECTIONS = 50;
@@ -215,6 +217,7 @@ export function formattedContentToText(content) {
       return [block.headers, ...block.rows].map(row => row.map(cell => String(cell ?? "")).join("\t")).join("\n");
     }
     if (block.type === "list" && Array.isArray(block.items)) {
+      if (hasLetteredItems(block.items)) return block.items.join("\n");
       return block.items.map((item, index) => (
         block.ordered ? `${Number(block.start || 1) + index}. ${item}` : `- ${item}`
       )).join("\n");
@@ -224,8 +227,8 @@ export function formattedContentToText(content) {
   }).filter(Boolean).join("\n\n");
 }
 
-export function getEffectiveTextContent(formattedContent, corrections) {
-  const effectiveContent = applyTextCorrections(formattedContent, corrections);
+export function getEffectiveTextContent(formattedContent, corrections, sourceText) {
+  const effectiveContent = restoreLetteredLists(applyTextCorrections(formattedContent, corrections), sourceText);
   return {
     formattedContent: effectiveContent,
     cleanText: formattedContentToText(effectiveContent)

@@ -44,7 +44,7 @@ export function mapGuestDocumentInfo(document) {
     ? document.formatted_content
     : null;
   const corrections = getStoredTextCorrections(document.corrections);
-  const effective = getEffectiveTextContent(storedContent, corrections);
+  const effective = getEffectiveTextContent(storedContent, corrections, document.ocr_text);
   const cleanText = effective.cleanText || document.clean_text || "";
   const hasTable = !document.code_review?.codeOnly && isTableSuspected(document);
   const formattedIsRedundant = canAssessFormattedDuplicate({

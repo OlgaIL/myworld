@@ -30,7 +30,7 @@ import { withAccountOperation } from "../services/accountOperationLocks.js";
 import { deletePhotosForUser } from "../services/photoDeletionService.js";
 import { extractDocumentTables, photoWithTableHeaderRows } from "../services/documentTableService.js";
 import { isTableSuspected } from "../utils/tableDetection.js";
-import { detectVerifiedSkewedTable, enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout, withCachedTableDetection } from "../services/ocrLayoutService.js";
+import { detectVerifiedSkewedTable, enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout, withCachedTableDetection, withRecoveredAnswerWorksheet } from "../services/ocrLayoutService.js";
 import { readFormulaState, startDocumentFormulas, withDocumentFormulas } from "../services/documentFormulaService.js";
 import { codeOnlyProcessingResult, reviewDocumentCodes } from "../services/documentCodeService.js";
 import { reviewDocumentLinks } from "../services/documentLinkService.js";
@@ -224,7 +224,8 @@ router.get("/api/photos/:id/info", requireAuthenticatedUser, async (req, res) =>
       return res.status(404).json({ error: "Photo not found" });
     }
 
-    res.json(mapPhotoInfo(await withDocumentFormulas(await withCachedTableDetection(photo))));
+    const restored = await withRecoveredAnswerWorksheet(photo);
+    res.json(mapPhotoInfo(await withDocumentFormulas(await withCachedTableDetection(restored))));
   } catch (error) {
     console.error("Photo info error:", error);
     res.status(500).json({ error: "PHOTO_INFO_FAILED" });
@@ -623,7 +624,7 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
       textLength: text.trim().length
     });
 
-    const aiResult = codeReview?.codeOnly ? codeOnlyProcessingResult(text) : numericResult || await enrichWithVerifiedOcrLayout(text, pipeline, {
+    const aiResult = codeReview?.codeOnly ? codeOnlyProcessingResult(text, codeReview) : numericResult || await enrichWithVerifiedOcrLayout(text, pipeline, {
       trigger: retryStoredEnrichment ? "retry" : "upload", layout: ocrLayout,
       sourceImage
     });

@@ -3,6 +3,7 @@ import test from "node:test";
 import { hasChangedMixedListMarkers, validateTimewebJson } from "../services/timewebAiService.js";
 import { parseAIResponse } from "../services/aiService.js";
 import { AI_CATEGORIES, AI_SECTIONS } from "../services/aiPrompt.js";
+import { getEffectiveTextContent } from "../utils/textCorrections.js";
 
 const source = "План\n1 Нужно выбрать товар\n2 Регистрация компании\n3. Оформление карточки\n• Для продаж нужны фото\nи видео\n• Для поиска нужно описание\nи его продолжение";
 const blocks = [
@@ -20,6 +21,26 @@ test("three numbered items and two bullets survive validation and common parsing
   const parsed = parseAIResponse(JSON.stringify(validateTimewebJson(document(blocks))), { sourceText: source });
   assert.equal(hasChangedMixedListMarkers(source, parsed.formattedContent), false);
   assert.equal(parsed.cleanText, "1. Нужно выбрать товар\n2. Регистрация компании\n3. Оформление карточки\n\n- Для продаж нужны фото и видео\n- Для поиска нужно описание и его продолжение");
+});
+
+test("restores source letters for new and saved lists without guessing unmatched labels", () => {
+  const ocr = "4 Change each sentence.\na) Jo goes to school.\nb) I'm working hard.\nA) goes B) is going C) go";
+  const lists = [
+    { type: "list", ordered: true, items: ["Jo goes to school.", "I'm working hard."] },
+    { type: "list", items: ["goes", "is going", "go"] },
+    { type: "list", ordered: true, items: ["Jo goes to school.", "Another line."] }
+  ];
+  const parsed = parseAIResponse(document(lists), { sourceText: ocr });
+  const saved = getEffectiveTextContent({ blocks: lists }, [], ocr);
+  const output = [
+    ["a) Jo goes to school.", "b) I'm working hard."],
+    ["A) goes", "B) is going", "C) go"],
+    lists[2].items
+  ];
+  assert.deepEqual(parsed.formattedContent.blocks.map(block => block.items), output);
+  assert.deepEqual(saved.formattedContent.blocks.map(block => block.items), output);
+  assert.equal(parsed.cleanText, "a) Jo goes to school.\nb) I'm working hard.\n\nA) goes\nB) is going\nC) go\n\n1. Jo goes to school.\n2. Another line.");
+  assert.equal(saved.cleanText, parsed.cleanText);
 });
 
 test("flags the observed flattening and extra split continuation without changing any words", () => {

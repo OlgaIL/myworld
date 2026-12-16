@@ -28,7 +28,7 @@ export function mapPhotoInfo(photo, { includeTableContent = false } = {}) {
     ? photo.formatted_content
     : null;
   const corrections = getStoredTextCorrections(photo.corrections);
-  const effective = getEffectiveTextContent(storedContent, corrections);
+  const effective = getEffectiveTextContent(storedContent, corrections, photo.ocr_text);
 
   return {
     id: photo.filename,

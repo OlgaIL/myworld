@@ -113,7 +113,7 @@ export function createOcrReviewService({ manifestPath = process.env.OCR_REVIEW_M
         if (text.trim().length < 10 && !numericResult && !codeReview && !candidates.length && !documentLinks) {
           return finish(mapOcrReviewResult(id, text, {}, "no_text", audience));
         }
-        const enrichment = codeReview?.codeOnly ? codeOnlyProcessingResult(text) : numericResult || await enrichWithVerifiedOcrLayout(text, pipeline, {
+        const enrichment = codeReview?.codeOnly ? codeOnlyProcessingResult(text, codeReview) : numericResult || await enrichWithVerifiedOcrLayout(text, pipeline, {
           ...options, layout, sourceImage, enrich
         });
         result = { ...enrichment, codeReview, documentLinks };

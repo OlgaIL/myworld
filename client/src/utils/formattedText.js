@@ -1,3 +1,5 @@
+import { hasLetteredItems } from "../../../shared/letteredList.mjs";
+
 export function capitalizeFormattedLine(value) {
   const text = String(value || "");
 
@@ -8,6 +10,7 @@ export function capitalizeFormattedLine(value) {
 
 export function getFormattedList(block) {
   const items = Array.isArray(block?.items) ? block.items.map((item) => String(item || "")) : [];
+  if (hasLetteredItems(items)) return { ordered: true, start: 1, items, lettered: true };
   const numberedItems = items.map((item) => item.match(/^\s*(\d{1,3})(?:[.)]\s*|\s+)(.+)$/u));
   const hasSequentialMarkers = items.length > 0
     && numberedItems.every(Boolean)

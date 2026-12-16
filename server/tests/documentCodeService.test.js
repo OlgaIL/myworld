@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import sharp from "sharp";
-import { reviewDocumentCodes } from "../services/documentCodeService.js";
+import { codeOnlyProcessingResult, reviewDocumentCodes } from "../services/documentCodeService.js";
 import { detectCodeRegions } from "../utils/codeDetection.js";
 import { buildGoogleOcrLayout } from "../utils/ocrLayout.js";
 import { mapGuestDocumentInfo } from "../utils/guest.js";
@@ -59,6 +59,114 @@ test("a verified crop and model disagreeing about glyphs never change the displa
   assert.deepEqual(block.lines[1].marks, [17, 18]);
   assert.equal(block.lines[2].uncertain, true);
   assert.equal(block.lines[1].indentUncertain, true);
+});
+
+test("a broken Python screenshot is read as one program, with no prose fragments", async () => {
+  const broken = ["def bubble_sort(arr):", "n = len(arr)", "for i in range(n - 1):", "swapped False",
+    "for j in range(n - 1", "-", "i):", "if arr[j] arr[j+1]:", "arr[j], arr[j + 1]",
+    "swapped = True", "if not swapped:", "break", "return arr", "# пример",
+    "v = [5.0, 2.0]", "bubble_sort(v)", "print(v)", "=", "arr[j+1], arr[j]"];
+  const lines = ["def bubble_sort(arr):", "    n = len(arr)", "    for i in range(n - 1):",
+    "        swapped = False", "        for j in range(n - 1 - i):", "            if arr[j] > arr[j + 1]:",
+    "                arr[j], arr[j + 1] = arr[j + 1], arr[j]", "                swapped = True",
+    "        if not swapped:", "            break", "    return arr", "", "# пример",
+    "v = [5.0, 2.0]", "bubble_sort(v)", "print(v)"];
+  const layout = layoutOf(broken, {
+    positions: [20, 33, 46, 59, 72, 75, 72, 87, 102, 117, 132, 147, 162, 192, 207, 222, 237, 105, 102],
+    columns: [0, 4, 4, 8, 8, 31, 33, 12, 16, 16, 8, 12, 4, 0, 0, 0, 0, 36, 38]
+  });
+  const result = await reviewDocumentCodes(layout, source, { readImage,
+    request: async ({ evidence, image: photo }) => {
+      assert.ok(photo);
+      assert.equal(evidence.fragmentedOcr, true);
+      return { lines, uncertain: lines.flatMap((line, index) => line ? [index] : []), notCode: false };
+    } });
+  assert.equal(result.codeOnly, true);
+  assert.equal(result.blocks.length, 1);
+  assert.deepEqual(result.blocks[0].lines.map(line => line.text), lines);
+  assert.equal(result.blocks[0].lines[1].uncertain, false);
+  assert.equal(result.blocks[0].lines[1].indentUncertain, false);
+  assert.equal(result.blocks[0].lines[3].uncertain, true);
+  assert.equal(result.blocks[0].lines[5].uncertain, true);
+});
+
+test("reordered Python branches use the photo's order, operators and indentation", async () => {
+  const ocr = ["a, b = map(int, input().split())", "if b = 0:", "else:", "print('ERROR')", "print (f' (ab: .2f}')"];
+  const layout = layoutOf(ocr, { positions: [30, 52, 96, 74, 118], columns: [0, 0, 0, 4, 4] });
+  const restored = [ocr[0], "if b == 0:", "    print('ERROR')", "else:", "    print(f'{a / b:.2f}')"];
+  const calls = [];
+  const review = await reviewDocumentCodes(layout, source, { readImage, request: async ({ evidence, image: photo }) => {
+    calls.push([evidence.fragmentedOcr, photo.input]);
+    return { lines: restored, uncertain: [4] };
+  } });
+  assert.deepEqual(calls, [[true, "photo"]]);
+  assert.equal(review.codeOnly, true);
+  assert.deepEqual(review.blocks.map(block => block.lines.map(line => line.text)), [restored]);
+  assert.equal(review.blocks[0].lines[4].uncertain, true);
+  const rejected = await reviewDocumentCodes(layout, source, { readImage,
+    request: async () => ({ lines: [restored[0], ...restored.slice(2)], uncertain: [] }) });
+  assert.equal(rejected.blocks[0].status, "review");
+  assert.deepEqual(rejected.blocks[0].lines.map(line => line.text), [
+    ocr[0], ocr[1], "    " + ocr[3], ocr[2], "    " + ocr[4]
+  ]);
+});
+
+test("keeps an OCR-split Python assignment in the same source row even if rereading fails", async () => {
+  const ocr = ["n = int(input())", 'secret_keys = ["token"]', "for in range(n):",
+    "line", "input()", "key, value = line.split('=', 1)", "if key in secret_keys:", "print(key)"];
+  const layout = layoutOf(ocr, { positions: [30, 52, 74, 96, 96, 118, 140, 162], columns: [0, 0, 0, 4, 11, 4, 4, 8] });
+  const review = await reviewDocumentCodes(layout, source, { readImage,
+    request: async () => { throw new Error("model unavailable"); } });
+  assert.equal(review.codeOnly, true);
+  assert.equal(review.blocks.length, 1);
+  assert.equal(review.blocks[0].status, "error");
+  assert.equal(review.blocks[0].lines[3].text, "    line input()");
+});
+
+test("joins broken Luau assignments without absorbing surrounding prose", async () => {
+  const ocr = ['local NPC = game: GetService("NPC")', "local target = workspace.End", "if target then",
+    "local part =", 'Instance.new("Part")', "part.Parent = NPC", "end"];
+  const positions = [30, 52, 74, 96, 96, 118, 140];
+  const columns = [0, 0, 0, 4, 18, 4, 0];
+  const layout = layoutOf(ocr, { positions, columns });
+  const restored = ['local NPC = game:GetService("NPC")', ocr[1], ocr[2],
+    '    local part = Instance.new("Part")', '    part.Parent = NPC', "end"];
+  const review = await reviewDocumentCodes(layout, source, { readImage,
+    request: async () => ({ lines: restored, uncertain: [] }) });
+  assert.equal(review.codeOnly, true);
+  assert.deepEqual(review.blocks.map(block => block.lines.map(line => line.text)), [restored]);
+  const withBlank = await reviewDocumentCodes(layoutOf(ocr, {
+    positions: [30, 52, 96, 118, 118, 140, 162], columns
+  }), source, { readImage, request: async () => ({ lines: restored, uncertain: [] }) });
+  assert.deepEqual(withBlank.blocks[0].lines.map(line => line.text), [
+    ...restored.slice(0, 2), "", ...restored.slice(2)
+  ]);
+  const partial = await reviewDocumentCodes(layout, source, { readImage, request: async () => ({
+    lines: [restored[0], "some different instruction", "return 2", "end"], uncertain: []
+  }) });
+  assert.deepEqual(partial.blocks[0].lines.map(line => line.text), [
+    ...ocr.slice(0, 3), '    local part = Instance.new("Part")', "    part.Parent = NPC", "end"
+  ]);
+
+  const mixed = detectCodeRegions(layoutOf([...ocr, "Copy the results here."], {
+    positions: [...positions, 162], columns
+  }));
+  assert.equal(mixed.codeOnly, false);
+  assert.ok(mixed.regions.every(region => !region.fragmented));
+});
+
+test("titles distinguish source languages and preserve earlier specific titles", () => {
+  const code = lines => ({ codeOnly: true, blocks: [{ kind: "program", lines: lines.map(text => ({ text })) }] });
+  const python = code(program);
+  const luau = code(['local Players = game:GetService("Players")', "if Players then", "end"]);
+  const unknown = code(["const result = calculate();"]);
+  assert.equal(codeOnlyProcessingResult("", python).title, "Программный код — Python");
+  assert.equal(codeOnlyProcessingResult("", luau).title, "Программный код — Luau");
+  assert.equal(codeOnlyProcessingResult("", unknown).title, "Программный код");
+  const saved = { id: 8, filename: "sample", status: "processed", title: "Код", display_title: "Код (6)",
+    code_review: python };
+  assert.equal(mapDocument({ id: "document", pages: [saved] }).displayTitle, "Программный код — Python (6)");
+  assert.equal(mapPhotoInfo({ ...saved, title: "Сортировка", display_title: "Сортировка" }).title, "Сортировка");
 });
 
 test("Google line geometry recovers visible indentation and missing empty lines", async () => {

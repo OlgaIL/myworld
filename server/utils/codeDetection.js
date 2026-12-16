@@ -8,6 +8,12 @@ const standaloneShape = /^(?=[A-Za-z0-9_-]{6,32}$)(?=.*[A-Z])(?=.*\d)(?=.*[A-Za-
 const strongSyntax = /^(?:(?:const|let|var|def|function|class|import|from|export|public|private|return|for|while|if|else|elif|try|except|print)\b.*(?:[(){};:=]|\bimport\b)|(?:#include|#!\/)|<\/?[a-z][\w-]*(?:\s+[^<>]+)?>|[\w$.]+\([^)]*\)\s*[;{:]?$)|(?:=>|===|!==|\+=|\?\?|::)|[\w.)\]]\s*=\s*[^=]/u;
 const weakSyntax = /^(?:[{}\])]+[;,]?|\/\/.*|#\s+.*|(?:return|raise|yield)\s+.+|pass|continue|break)$/u;
 const labelledValue = value => shortShape.test(value) && (/\d/u.test(value) || /[A-Z]{4}/u.test(value));
+const pythonStart = /^(?:(?:async\s+)?def\s+\w+\s*\(|\w+(?:\s*,\s*\w+)*\s*=\s*[\w.]+\s*\()/u;
+const pythonBlock = /^(?:for|while|if|elif|else)\b.*:\s*$/u;
+const luaStart = /^local\s+\w+\s*=/u;
+const luaEnd = /^end\)?$/u;
+const luaStatement = /^(?:local\s+\w+\s*=|[\w. ]+\s*:\s*\w+\(.*\)|(?:if|elseif)\s+.+\s+then|(?:for|while)\s+.+\s+do|else)$/u;
+const codeFragment = /^(?:[\d\s+*/=()[\],:-]+|\w+\s+(?:True|False|None)|\w+\):|\w+\[.*\](?:\s*,\s*\w+\[.*\])?)$/u;
 
 function locateWords(lines, annotations) {
   const source = lines.join("").replace(/\s/gu, "");
@@ -46,6 +52,31 @@ export function hasCodeLineGeometry(lines, boxes) {
     previousTop = first.top;
     return true;
   });
+}
+
+function sharesOcrRow(box, adjacent) {
+  return Boolean(box && adjacent && box.top < adjacent.bottom && adjacent.top < box.bottom
+    && (box.left >= adjacent.right || adjacent.left >= box.right));
+}
+
+function findFragmentedProgram(lines, boxes, trimmed, regions, syntax, short) {
+  const start = trimmed.findIndex(Boolean);
+  if (start < 0 || !regions.length || regions[0].start !== start
+    || regions.some(region => region.kind !== "program") || short.some(item => item?.labelled)) return null;
+  const python = pythonStart.test(trimmed[start]) && trimmed.some(line => pythonBlock.test(line));
+  const lua = luaStart.test(trimmed[start]) && luaEnd.test(trimmed.findLast(Boolean));
+  if (!python && !lua) return null;
+  if (regions.length === 1 && hasCodeLineGeometry(lines, boxes)) return null;
+  const includesAllLines = trimmed.every((line, index) => {
+    if (!line || syntax[index] || line.startsWith("#") || codeFragment.test(line)) return true;
+    if (lua && (luaEnd.test(line) || luaStatement.test(line))) return true;
+    return /^[\w.]+$/u.test(line) && (
+      sharesOcrRow(boxes[index][0], boxes[index - 1]?.at(-1))
+      || sharesOcrRow(boxes[index][0], boxes[index + 1]?.[0])
+    );
+  });
+  return includesAllLines ? { kind: "program", start, end: lines.length,
+    confidence: "high", fragmented: true } : null;
 }
 
 export function detectCodeRegions(layout) {
@@ -101,6 +132,8 @@ export function detectCodeRegions(layout) {
       start = end - 1;
     }
   }
+  const fragmented = findFragmentedProgram(lines, boxes, trimmed, regions, syntax, short);
+  if (fragmented) return { lines, boxes, regions: [fragmented], codeOnly: true };
   if (!regions.length || regions.length > 8) return null;
   const codeOnly = lines.every((line, index) => !line.trim() || regions.some(region =>
     (index >= region.start && index < region.end) ||
