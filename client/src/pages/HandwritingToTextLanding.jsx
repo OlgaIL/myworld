@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import ImageLightbox from "../components/ImageLightbox";
+import { promoResultImage } from "../utils/promoResultImage";
 import PageFooter from "../components/PageFooter";
 import { usePublicLimits } from "../contexts/PublicLimitsContext";
 import { guestAllowanceText } from "../utils/publicLimits";
@@ -63,6 +64,7 @@ const realExamples = [
     resultAlt: "Оформленная запись Word2you «Основы логистики»"
   }
 ];
+
 
 function UploadIcon() {
   return (
@@ -333,14 +335,14 @@ function HandwritingToTextLanding() {
                 onClick={(event) => {
                   event.currentTarget.focus({ preventScroll: true });
                   setLightbox({
-                    src: activeExample.result,
+                    src: promoResultImage(activeExample.result),
                     alt: activeExample.resultAlt,
                     label: `Оформленная запись — ${activeExample.title}`
                   });
                 }}
                 aria-label={`Увеличить оформленную запись: ${activeExample.title}`}
               >
-                <img src={activeExample.result} alt={activeExample.resultAlt} />
+                <img src={promoResultImage(activeExample.result)} alt={activeExample.resultAlt} />
                 <span className="handwriting-showcase__zoom">Увеличить</span>
               </button>
             </figure>

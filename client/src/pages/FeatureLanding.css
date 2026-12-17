@@ -81,6 +81,35 @@ a.feature-upload-action:active {
   width: fit-content;
   max-width: 100%;
 }
+.screenshot-example__message {
+  background: #f3f5f9;
+  overflow-wrap: anywhere;
+}
+.screenshot-example__message span {
+  color: #333377;
+}
+.screenshot-example__copy {
+  display: block;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #d8dee8;
+  border-radius: 8px;
+  background: #fff;
+  color: #333377;
+  font: inherit;
+  cursor: pointer;
+}
+.screenshot-example__copy:hover {
+  background: #f3f5f9;
+}
+.screenshot-example__status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .feature-step-cards .landing-step p {
   margin: 10px 0 0;
   color: #475467;
@@ -142,3 +171,19 @@ a.feature-upload-action:active {
     transform: rotate(90deg);
   }
 }
+
+/* Keep promo titles within the full available page width on desktop. */
+.feature-page .feature-hero {
+  box-sizing: border-box;
+  width: min(1120px, calc(100% - 48px));
+  max-width: none;
+  padding: 0;
+}
+.feature-page .feature-hero h1 {
+  max-width: none;
+  margin: 0 0 20px;
+  text-wrap: wrap;
+}
+.screenshot-guide p { max-width: 760px; line-height: 1.6; }
+.feature-page .landing-section__heading { max-width: none; }
+.feature-page .landing-section__heading h2 { text-wrap: wrap; }

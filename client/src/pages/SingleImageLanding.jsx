@@ -92,7 +92,7 @@ function RecognitionExample({ example }) {
       <div className="handwriting-showcase__comparison feature-example__comparison screenshot-example__comparison">
         <FeatureExamplePhoto src={`/seo-examples/${example.key}-source.png`} label="Исходный скриншот" alt={`${example.title} до распознавания`} />
         <FeatureExampleArrow />
-        <FeatureExamplePhoto src={`/seo-examples/${example.key}-result.png`} label="Результат в Word2you" alt={`${example.title} после распознавания`} />
+        <FeatureExamplePhoto src={`/seo-examples/${example.key}-result.png`} label="Результат в Word2you" alt={`${example.title} после распознавания`} result />
       </div>
     </article>
   );
@@ -113,6 +113,7 @@ function ScreenshotExample({ example }) {
           <FeatureExampleArrow />
           <FeatureExamplePhoto
             src="/seo-examples/pancakes-result.png"
+            result
             label="Оформленный текст в Word2you"
             alt="Результат распознавания рецепта оладий во вкладке «Оформленный»"
           />
@@ -129,6 +130,7 @@ function ScreenshotExample({ example }) {
           <FeatureExampleArrow />
           <FeatureExamplePhoto
             src="/seo-examples/rules-result.png"
+            result
             label="Оформленный текст в Word2you"
             alt="Шесть правил в виде нумерованного списка во вкладке «Оформленный»"
           />
@@ -157,6 +159,12 @@ export default function SingleImageLanding({ kind }) {
         <p className="feature-note">Можно попробовать без регистрации.</p>
       </section>
       {word ? <WordExample example={example} /> : <ScreenshotExample example={example} />}
+      {!word && <section className="landing-section screenshot-guide">
+        <div className="landing-section__heading"><h2>Как распознать текст со скриншота онлайн</h2></div>
+        <p>Если текст остался только на скриншоте, загрузите изображение в Word2you. Распознавание текста со скриншота подойдёт для сообщений, учебных заданий, инструкций и фрагментов кода.</p>
+        <p>Откройте результат, скопируйте текст и вставьте его в Word, письмо или редактор. Для ссылок, программного кода и формул сверяйте символы с исходным снимком.</p>
+        <p>Если у вас фото бумажной страницы, перейдите к <Link to="/photo-to-text">распознаванию текста с фото</Link>.</p>
+      </section>}
       <FeatureSteps heading={stepsHeading} steps={steps} />
       <section className="landing-final">
         <h2>{word ? "Попробуйте на своём документе" : "Попробуйте на своём скриншоте"}</h2>

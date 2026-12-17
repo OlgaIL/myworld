@@ -11,7 +11,7 @@ import { captureAcquisitionContext } from "../services/analytics";
 import { TABLE_UPLOAD_PATH } from "../utils/tableFlow";
 
 export function FeatureHeader() {
-  return <header className="landing-header"><Link className="landing-logo" to="/">Word2you <span>Записи</span></Link><nav className="landing-nav" aria-label="Возможности Word2you"><Link to="/about">О проекте</Link><Link to="/photo-to-text">Фото в текст</Link><Link to="/handwriting-to-text">Рукописный текст</Link><Link to="/batch-photo-to-text">Несколько фото</Link><Link to="/table-from-photo">Таблицы</Link></nav></header>;
+  return <header className="landing-header"><Link className="landing-logo" to="/">Word2you <span>Записи</span></Link><nav className="landing-nav" aria-label="Возможности Word2you"><Link to="/about">О проекте</Link><Link to="/photo-to-text">Фото в текст</Link><Link to="/screenshot-to-text">Скриншот в текст</Link><Link to="/handwriting-to-text">Рукописный текст</Link><Link to="/batch-photo-to-text">Несколько фото</Link><Link to="/table-from-photo">Таблицы</Link></nav></header>;
 }
 
 export function FeatureSteps({ heading, steps, eyebrow = "Как работает", id = "feature-steps-heading" }) {
