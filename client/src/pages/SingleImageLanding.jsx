@@ -77,6 +77,27 @@ function WordExample({ example }) {
   );
 }
 
+const recognitionExamples = [
+  { id: "screenshot-link-example", key: "link", title: "Ссылки со скриншота", description: "Скопируйте адреса из инструкции вместе с параметрами ссылки." },
+  { id: "screenshot-code-example", key: "python", title: "Код Python со скриншота", description: "Перенесите код в редактор с сохранением строк и отступов." },
+  { id: "screenshot-formula-example", key: "trig", title: "Формулы в учебной задаче", description: "Скопируйте решение с дробями, степенями и корнями." },
+  { id: "screenshot-excel-example", key: "excel", title: "Формула Excel", description: "Скопируйте формулу с условием во вкладке «Формулы»." }
+];
+
+function RecognitionExample({ example }) {
+  return (
+    <article className="handwriting-showcase feature-example" aria-labelledby={example.id}>
+      <h3 id={example.id} className="handwriting-showcase__title">{example.title}</h3>
+      <p>{example.description}</p>
+      <div className="handwriting-showcase__comparison feature-example__comparison screenshot-example__comparison">
+        <FeatureExamplePhoto src={`/seo-examples/${example.key}-source.png`} label="Исходный скриншот" alt={`${example.title} до распознавания`} />
+        <FeatureExampleArrow />
+        <FeatureExamplePhoto src={`/seo-examples/${example.key}-result.png`} label="Результат в Word2you" alt={`${example.title} после распознавания`} />
+      </div>
+    </article>
+  );
+}
+
 function ScreenshotExample({ example }) {
   return (
     <section className="landing-section" aria-labelledby="single-image-example">
@@ -84,6 +105,7 @@ function ScreenshotExample({ example }) {
         <p className="landing-eyebrow">Реальные примеры</p>
         <h2 id="single-image-example">Как выглядит текст со скриншота</h2>
       </div>
+      {recognitionExamples.map((example) => <RecognitionExample key={example.key} example={example} />)}
       <div className="handwriting-showcase feature-example">
         <h3 className="handwriting-showcase__title">Пышные оладьи с яблоком</h3>
         <div className="handwriting-showcase__comparison feature-example__comparison screenshot-example__comparison">
