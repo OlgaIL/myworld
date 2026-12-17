@@ -5,6 +5,7 @@ import { buildGoogleOcrLayout } from "../utils/ocrLayout.js";
 import { detectFormulas } from "../utils/formulaDetection.js";
 import { detectCodeRegions } from "../utils/codeDetection.js";
 import { verifyFormulaRadicals } from "../utils/formulaRadical.js";
+import { formatReviewedMathExercises, locateMathExercises, readMathExerciseCrops } from "../services/mathExerciseReadback.js";
 import { collectFormulaResult, parseFormulaResponse, publicFormulaState, readFormulaState,
   recognizeFormulaFragments, startDocumentFormulas } from "../services/documentFormulaService.js";
 
@@ -37,9 +38,54 @@ test("detects Excel, mathematics and chemistry without treating values or prose 
   assert.deepEqual(detectFormulas(layout).map(({ type, confidence }) => [type, confidence]), [
     ["excel", "clear"], ["math", "clear"], ["chemistry", "clear"], ["chemistry", "clear"]
   ]);
-  assert.deepEqual(detectFormulas(artifact(["Решите уравнение", "3 · (17 + 2) = 60"])).map(item => item.confidence), ["suggested"]);
+  assert.deepEqual(detectFormulas(artifact(["Решите уравнение", "3 · (17 + 2) = 60"])), []);
+  assert.deepEqual(detectFormulas(artifact(["3 + 4 =", "7 × 12 ="])), []);
   assert.deepEqual(detectFormulas(artifact(["A    B   C", "15,75"])), []);
   assert.deepEqual(detectFormulas(artifact(["P6V - 900-", "52 мин."])), []);
+});
+
+test("keeps numbered exercises in their section and retains independent formulas on a mixed page", async () => {
+  const layout = artifact(["Реши примеры.", "1. 35 + (17 − 2) =", "2. 100 − 27 =", "Справка:",
+    "sin² x + cos² x = 1", "2H₂ + O₂ → 2H₂O", excel]);
+  const detected = detectFormulas(layout, { includeExercises: true });
+  assert.equal(detected.filter(item => item.exercise).length, 2);
+  assert.deepEqual(detectFormulas(layout).map(item => item.type), ["math", "chemistry", "excel"]);
+  const saved = detected.map(({ id, type, ocr }) => ({ id, type, text: ocr, anchor: ocr }));
+  const record = { id: 1, user_id: 2 };
+  const state = await readFormulaState(record, { execute: async () => ({ rows: [{
+    formula_state: { status: "ready", items: saved }, formula_layout: layout
+  }] }) });
+  assert.deepEqual(state.items.map(item => item.type), ["math", "chemistry", "excel"]);
+
+  const worksheet = artifact(["1. Вычислить:", "sin² x + cos² x =", "2. Решить уравнение:", "cos² x = 1"]);
+  assert.equal(await startDocumentFormulas(record, { layout: worksheet,
+    execute: async () => assert.fail("Exercises should not reserve formula processing") }), null);
+  for (const status of ["ready", "suggested", "processing"]) {
+    assert.equal(await readFormulaState(record, { execute: async () => ({ rows: [{
+      formula_state: { status, items: saved }, formula_layout: worksheet
+    }] }) }), null);
+  }
+});
+
+test("reads numbered exercise crops in order and rejects missing or uncertain tasks before formatting", async () => {
+  const layout = artifact(["4. Вычислить:", "sin² x + cos² x =", "5. Найдите значение:", "√2 cos² (5π/8)"]);
+  const [first, second] = locateMathExercises(layout);
+  assert.equal(first.crop.top + first.crop.height, second.crop.top);
+  const tasks = [
+    { number: 4, lines: ["Вычислить:", "sin² x + cos² x ="], uncertain: false },
+    { number: 5, lines: ["Найдите значение:", "√2 cos² (5π/8)"], uncertain: false }
+  ];
+  const accept = await readMathExerciseCrops({ image, layout, options: {}, complete: async ({ messages }) => {
+    const [label1, crop1, label2, crop2] = messages[1].content;
+    assert.deepEqual([label1.text, label2.text], ["Task 4", "Task 5"]);
+    for (const crop of [crop1, crop2]) assert.match(crop.image_url.url, /^data:image\/png;base64,/u);
+    return { choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ tasks }) } }] };
+  } });
+  assert.deepEqual(formatReviewedMathExercises(accept.tasks, layout).blocks[0], {
+    type: "list", ordered: true, start: 4, items: tasks.map(task => task.lines.join("\n"))
+  });
+  assert.throws(() => formatReviewedMathExercises(tasks.slice(1), layout), /REVIEW_UNVERIFIED/u);
+  assert.throws(() => formatReviewedMathExercises([{ ...tasks[0], uncertain: true }, tasks[1]], layout), /REVIEW_UNVERIFIED/u);
 });
 
 test("keeps decimal commas and gives nearby expressions separate candidates", () => {
@@ -156,8 +202,60 @@ test("keeps fraction, variable, charge, and reaction structure and refuses solve
   assert.equal(repeated[0].anchor, null);
 });
 
+test("anchors a reaction split across OCR lines only when the occurrence is unique", () => {
+  const ocr = "2H 2 + O 2 → 2H2O";
+  const candidate = { id: "1", type: "chemistry", ocr };
+  const item = { id: candidate.id, type: candidate.type, text: "2H₂ + O₂ → 2H₂O",
+    latex: "2\\mathrm{H}_2 + \\mathrm{O}_2 \\rightarrow 2\\mathrm{H}_2\\mathrm{O}", uncertain: false };
+  const source = "Химическая реакция\n2H 2 + O 2 →\n2H2O";
+  const payload = JSON.stringify({ formulas: [item] });
+  assert.equal(parseFormulaResponse(payload, [candidate], source)[0].anchor, ocr);
+  assert.equal(parseFormulaResponse(payload, [candidate], source + "\n" + ocr)[0].anchor, null);
+});
+
+test("keeps a chemical reaction despite OCR artifacts and uses verified charge notation for copying", () => {
+  const ocr = "2HgO → > 2Hg + 0₂ ↑";
+  const [candidate] = detectFormulas(artifact([ocr]));
+  assert.equal(candidate.type, "chemistry");
+  const input = JSON.stringify({ formulas: [{ id: candidate.id, type: "math", text: "2HgO → 2Hg + O₂↑",
+    latex: "2\\mathrm{HgO} \\to 2\\mathrm{Hg} + \\mathrm{O}_2\\uparrow", uncertain: false }] });
+  assert.equal(parseFormulaResponse(input, [candidate], ocr)[0].type, "chemistry");
+  const ion = { id: "1", type: "chemistry", text: "SO42-", latex: "\\mathrm{SO}_4^{2-}", uncertain: false };
+  assert.equal(publicFormulaState({ items: [ion] }).items[0].text, "SO₄²⁻");
+  assert.deepEqual(detectFormulas(artifact(["= = −24 − 8 + 4i", "= 0"])), []);
+});
+
+test("groups chemistry across rotated OCR words and sends an upright crop with matching coordinates", async () => {
+  const ocr = "КОН + HAlO2 = KAlO2 + Н20";
+  const descriptions = ocr.split(" ");
+  const rotated = descriptions.map((description, index) => {
+    const x = 70 + index * 36;
+    return { description, boundingPoly: { vertices: [
+      { x: 120, y: 600 - x }, { x: 120, y: 580 - x },
+      { x: 142, y: 580 - x }, { x: 142, y: 600 - x }
+    ] } };
+  });
+  const layout = buildGoogleOcrLayout({ fullTextAnnotation: { pages: [{ width: 900, height: 600 }] },
+    textAnnotations: [{ description: ocr }, ...rotated] }, image, ocr);
+  const candidates = detectFormulas(layout);
+  assert.deepEqual(candidates.map(({ ocr, type, rotation }) => [ocr, type, rotation]), [[ocr, "chemistry", 90]]);
+  const result = await recognizeFormulaFragments({ image, layout, candidates, mode: "image", complete: async ({ messages }) => {
+    const [context, photo] = messages[1].content;
+    const input = JSON.parse(context.text);
+    assert.equal(input.candidateCoordinateSpace, "pixels in the attached upright crop");
+    const crop = await sharp(Buffer.from(photo.image_url.url.split(",")[1], "base64")).metadata();
+    assert.ok(crop.width > crop.height);
+    const [first, second] = input.candidates[0].words;
+    assert.ok(first.left < second.left);
+    assert.equal(first.top, second.top);
+    return answer([{ id: candidates[0].id, type: "chemistry", text: "KOH + HAlO₂ = KAlO₂ + H₂O",
+      latex: "\\mathrm{KOH} + \\mathrm{HAlO}_2 = \\mathrm{KAlO}_2 + \\mathrm{H}_2\\mathrm{O}", uncertain: false }]);
+  } });
+  assert.equal(result.formulas[0].anchor, ocr);
+});
+
 test("reserves doubtful fragments without launching a model and keeps existing formulas on failure", async () => {
-  const layout = artifact(["Решите уравнение", "3 · (17 + 2) = 60"]);
+  const layout = artifact(["=7+5"]);
   const execute = async (sql, args) => {
     assert.match(sql, /join|update/u);
     assert.equal(args[1], "guest-owner");

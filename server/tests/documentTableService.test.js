@@ -6,6 +6,20 @@ import { findBorderlessValueTable, hasAlignedShortValueRows } from "../utils/bor
 import { findNumericTable } from "../utils/numericTable.js";
 import { enrichWithVerifiedOcrLayout } from "../services/ocrLayoutService.js";
 import { locateTableLayouts } from "../utils/tableLayout.js";
+import { validateTablesAgainstImageGrid } from "../utils/tableImageGrid.js";
+
+test("validates a headerless equation grid without sacrificing the first numbered row", () => {
+  const rows = [["1", "x² = 4", "4", "x − 1 = 0"], ["2", "x³ = 8", "5", "x + 1 = 0"],
+    ["3", "x⁴ = 16", "6", "x − 2 = 0"]];
+  const map = { status: "detected", tables: [{ id: "grid-1", headerEnd: 0, columns: [{}, {}, {}, {}],
+    ys: [0, 20, 40, 60], dataRows: rows.map((cells, i) => ({ cells, sourceRow: i + 1, bounds: [20 * i, 20 * (i + 1)] })) }] };
+  const table = { gridId: "grid-1", headers: [], rows, sourceRows: [1, 2, 3] };
+  assert.throws(() => validateTablePayload({ tables: [table] }), error => error.diagnostic?.reason === "COLUMN_COUNT");
+  const [parsed] = validateTablePayload({ tables: [table] }, { headerlessWidths: { "grid-1": 4 } });
+  assert.equal(validateTablesAgainstImageGrid([parsed], map).valid, true);
+  const missing = { ...parsed, rows: parsed.rows.slice(1), sourceRows: [2, 3] };
+  assert.equal(validateTablesAgainstImageGrid([missing], map).reason, "TABLE_GRID_ROWS_MISSING");
+});
 
 const table = {
   title: "Таблица 17 — Вводы, МВт",

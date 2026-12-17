@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 function PageFooter() {
   return (
     <footer className="page-footer">
+      <Link className="topbar__link" to="/articles">Инструкции</Link>
       <Link className="topbar__link" to="/about">
         О проекте
       </Link>

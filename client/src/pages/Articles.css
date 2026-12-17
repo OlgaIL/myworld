@@ -1,0 +1,31 @@
+.article-shell { max-width: 1120px; margin: 0 auto; }
+.article-heading { max-width: 760px; margin: 0 auto 36px; }
+.article-heading h1 { font-size: clamp(30px, 4vw, 46px); line-height: 1.15; margin: 0 0 20px; }
+.article-heading > p:not(.landing-eyebrow) { font-size: 19px; line-height: 1.6; }
+.article-body { max-width: 760px; margin: 0 auto; }
+.article-section { margin: 0 0 32px; }
+.article-section h2, .article-related h2 { font-size: 24px; line-height: 1.3; margin: 0 0 12px; }
+.article-section p, .article-section li, .article-related li { font-size: 17px; line-height: 1.7; }
+.article-section p { margin: 0; }
+.article-section ul, .article-section ol, .article-related ul { padding-left: 22px; }
+.article-page a:not(.landing-button):not(.landing-nav__button):not(.landing-logo) { color: #355a8b; text-decoration-color: #9eb4cf; text-underline-offset: 3px; }
+.article-related { margin-top: 48px; padding: 28px; border-radius: 20px; background: #f3f6fa; }
+.article-related ul { margin: 0 0 24px; }
+.article-related li + li { margin-top: 8px; }
+.article-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.article-card h2 { font-size: 22px; line-height: 1.3; margin: 0 0 12px; }
+.article-card h2 a { text-decoration: none; }
+.article-card p { line-height: 1.6; }
+.article-example { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+.article-example figure, .article-word-example { margin: 16px 0 0; }
+.article-image { display: block; width: 100%; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: #f3f6fa; cursor: zoom-in; }
+.article-image img { display: block; width: 100%; max-height: 320px; object-fit: contain; }
+.article-image:focus-visible { outline: 3px solid #355a8b; outline-offset: 3px; }
+.article-example figcaption, .article-word-example figcaption { margin-top: 8px; color: #596777; font-size: 14px; }
+@media (max-width: 640px) {
+  .article-grid { grid-template-columns: 1fr; }
+  .article-heading h1 { font-size: 30px; }
+  .article-heading > p:not(.landing-eyebrow) { font-size: 17px; }
+  .article-section h2, .article-related h2 { font-size: 21px; }
+  .article-related { padding: 22px; }
+}

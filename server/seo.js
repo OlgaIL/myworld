@@ -10,6 +10,11 @@ function escapeHtml(value) {
 
 export const PUBLIC_PAGE_PATHS = Object.freeze([
   "/",
+  "/articles",
+  "/articles/copy-text-from-photo-phone",
+  "/articles/handwriting-to-typed-text",
+  "/articles/scan-to-word",
+  "/articles/photograph-document",
   "/photo-to-text",
   "/photo-to-word",
   "/screenshot-to-text",

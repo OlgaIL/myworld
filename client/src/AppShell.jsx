@@ -23,6 +23,7 @@ const HandwritingToTextLanding = lazy(() => import("./pages/HandwritingToTextLan
 const PhotoToTextLanding = lazy(() => import("./pages/PhotoToTextLanding"));
 const FeatureLanding = lazy(() => import("./pages/FeatureLanding"));
 const SingleImageLanding = lazy(() => import("./pages/SingleImageLanding"));
+const Articles = lazy(() => import("./pages/Articles"));
 const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
 const RequisitesPage = lazy(() => import("./pages/RequisitesPage"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
@@ -64,6 +65,11 @@ export default function AppShell() {
           </Suspense>
         }>
           <Route path="/about" element={<AboutPage />} />
+          <Route path="/articles" element={<Articles />} />
+          <Route path="/articles/copy-text-from-photo-phone" element={<Articles slug="copy-text-from-photo-phone" />} />
+          <Route path="/articles/handwriting-to-typed-text" element={<Articles slug="handwriting-to-typed-text" />} />
+          <Route path="/articles/scan-to-word" element={<Articles slug="scan-to-word" />} />
+          <Route path="/articles/photograph-document" element={<Articles slug="photograph-document" />} />
           <Route path="/handwriting-to-text" element={<HandwritingToTextLanding />} />
           <Route path="/photo-to-text" element={<PhotoToTextLanding />} />
           <Route path="/photo-to-word" element={<SingleImageLanding kind="word" />} />

@@ -63,7 +63,7 @@ function invalidPayload(reason, field, details, code) {
 
 const valueType = value => value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
 
-export function validateTablePayload(raw, { sourceTitles = [], normalizations = [] } = {}) {
+export function validateTablePayload(raw, { sourceTitles = [], normalizations = [], headerlessWidths = {} } = {}) {
   let value;
   try { value = typeof raw === "string" ? JSON.parse(raw) : raw; }
   catch { invalidPayload("JSON_SYNTAX", "$", { actual: "invalid_json" }); }
@@ -83,7 +83,9 @@ export function validateTablePayload(raw, { sourceTitles = [], normalizations = 
     if (typeof title !== "string") invalidPayload("TITLE_TYPE", `${field}.title`, { actual: valueType(title) });
     if (title.length > 300) invalidPayload("TITLE_LENGTH", `${field}.title`, { actual: title.length, maximum: 300 });
     if (!Array.isArray(headers)) invalidPayload("HEADERS_TYPE", `${field}.headers`, { actual: valueType(headers) });
-    if (headers.length < 2) invalidPayload("COLUMN_COUNT", `${field}.headers`, { actual: headers.length, minimum: 2 });
+    const headerlessWidth = Object.hasOwn(headerlessWidths, table.gridId) ? headerlessWidths[table.gridId] : 0;
+    const width = headers.length || headerlessWidth;
+    if (width < 2) invalidPayload("COLUMN_COUNT", `${field}.headers`, { actual: headers.length, minimum: 2 });
     if (headers.length > MAX_COLUMNS) invalidPayload("COLUMN_LIMIT", `${field}.headers`, { actual: headers.length, maximum: MAX_COLUMNS });
     if (!Array.isArray(rows)) invalidPayload("ROWS_TYPE", `${field}.rows`, { actual: valueType(rows) });
     if (!rows.length) invalidPayload("NO_ROWS", `${field}.rows`, { actual: 0, minimum: 1 });
@@ -96,10 +98,10 @@ export function validateTablePayload(raw, { sourceTitles = [], normalizations = 
     rows.forEach((row, rowIndex) => {
       const rowField = `${field}.rows[${rowIndex}]`;
       if (!Array.isArray(row)) invalidPayload("ROW_TYPE", rowField, { actual: valueType(row) });
-      if (row.length !== headers.length) invalidPayload("ROW_WIDTH", rowField, { actual: row.length, expected: headers.length });
+      if (row.length !== width) invalidPayload("ROW_WIDTH", rowField, { actual: row.length, expected: width });
       row.forEach((cell, col) => checkCell(cell, `${rowField}[${col}]`));
     });
-    if (headers.slice(1).filter((cell) => !isBlank(cell)).length < 1) invalidPayload("EMPTY_HEADERS", `${field}.headers`);
+    if (headers.length && headers.slice(1).filter((cell) => !isBlank(cell)).length < 1) invalidPayload("EMPTY_HEADERS", `${field}.headers`);
     for (const [rowIndex, row] of rows.entries()) {
       if (row.every(isBlank)) invalidPayload("EMPTY_ROW", `${field}.rows[${rowIndex}]`);
     }
@@ -243,31 +245,6 @@ async function readTableCellCrop(image, layout, box) {
   return typeof result === "string" ? result.trim() : "";
 }
 
-// Presentation-only recovery for an already saved result. No model call,
-// attempt reservation or database write: refreshing a ready document is enough.
-export async function photoWithTableHeaderRows(photo, { loadLayout = loadPhotoOcrLayout,
-  buildGrid = buildTableImageGrid,
-  resolveImage = storagePath => managedFile(storagePath, ["legacy", "users"]) } = {}) {
-  const content=photo.table_content;
-  if(photo.table_status!=="ready"||!Array.isArray(content?.blocks))return photo;
-  const tables=content.blocks.filter(block=>block.type==="table");
-  if(!tables.length||tables.every(table=>table.headerRows || table.headers?.length === 0))return photo;
-  try {
-    const image=await fs.readFile(await resolveImage(photo.storage_path)),layout=await loadLayout(photo);
-    if(!matchesOcrLayout(layout,image))return photo;
-    const grid=await buildGrid(image,layout);
-    if(grid.status!=="detected"||!validateTablesAgainstImageGrid(tables,grid).valid)return photo;
-    const decorated=attachImageGridHeaders(tables,grid);
-    const decorate=blocks=>{
-      if(blocks.filter(block=>block.type==="table").length!==decorated.length)return blocks;
-      let index=0;
-      return blocks.map(block=>block.type==="table"?{...block,headerRows:decorated[index++]?.headerRows}:block);
-    };
-    return {...photo,table_content:{...content,blocks:decorate(content.blocks),
-      ...(content.documentContent?.blocks?{documentContent:{...content.documentContent,blocks:decorate(content.documentContent.blocks)}}:{})}};
-  } catch { return photo; }
-}
-
 export function tableCaptionNumbers(sourceText) {
   return [...new Set([...String(sourceText || "").matchAll(/(?:^|\n)\s*таблица\s*(\d{1,3})\b/gimu)]
     .map((match) => match[1]))];
@@ -351,7 +328,8 @@ export async function extractDocumentTables(photo, { config = getDocumentTableOp
     const [grid] = imageGrid.tables;
     const columnCount = grid.xs.length - 1;
     const rowCount = grid.ys.length - 1;
-    if (grid.cells.length === columnCount * rowCount && grid.cells.every(cell => cell.colSpan === 1 && cell.rowSpan === 1)) {
+    if (grid.headerEnd !== 0 && grid.cells.length === columnCount * rowCount
+      && grid.cells.every(cell => cell.colSpan === 1 && cell.rowSpan === 1)) {
       const rows = Array.from({ length: rowCount }, (_, row) => grid.cells
         .filter(cell => cell.row === row).map(cell => cell.text));
       return coordinateResult({ headers: [], rows }, "image_grid_coordinates");
@@ -467,6 +445,8 @@ export async function extractDocumentTables(photo, { config = getDocumentTableOp
     let tables;
     try { tables = validateTablePayload(response.choices?.[0]?.message?.content, {
       sourceTitles: map.tables.map(grid => grid.cells.find(cell => cell.row === 0 && cell.colSpan === grid.columns.length)?.text || ""),
+      headerlessWidths: Object.fromEntries(map.tables.filter(grid => grid.headerEnd === 0)
+        .map(grid => [grid.id, grid.columns.length])),
       normalizations: payloadNormalizations
     }); }
     catch (error) { return { failure:{ status: "review", code: "TABLE_INVALID_STRUCTURE",

@@ -2,6 +2,11 @@ export const SITE_ORIGIN = "https://word2you.ru";
 
 // Shared by the build prerender, HTTP response and client-side navigation.
 export const PUBLIC_PAGE_SEO = Object.freeze({
+  "/articles": { title: "Инструкции по распознаванию текста — Word2you", description: "Как скопировать текст с фото, перевести рукопись в печатный вид, перенести скан в Word и подготовить фотографию документа.", file: "articles.html" },
+  "/articles/copy-text-from-photo-phone": { title: "Как скопировать текст с фото на iPhone и Android", description: "Пошаговые способы скопировать текст с фотографии на телефоне: Word2you, функции iPhone и Google Фото на Android.", file: "article-phone.html" },
+  "/articles/handwriting-to-typed-text": { title: "Как перевести рукописный текст в печатный — Word2you", description: "Как подготовить фото рукописной записи, получить печатный текст и проверить ошибки распознавания.", file: "article-handwriting.html" },
+  "/articles/scan-to-word": { title: "Как перенести текст скана в Word — Word2you", description: "Как распознать текст скана и вставить его в Word, проверить результат и сохранить документ.", file: "article-scan.html" },
+  "/articles/photograph-document": { title: "Как сфотографировать документ для распознавания текста", description: "Практические советы по съёмке тетради и документа: свет, положение камеры, резкость и проверка снимка.", file: "article-photo.html" },
   "/packages": {
     title: "Цены и пакеты обработок — Word2you",
     description: "Сравните цены и количество обработок в пакетах Word2you для распознавания текста с фото и страниц PDF. Купленные обработки не сгорают.",

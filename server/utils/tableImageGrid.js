@@ -121,11 +121,22 @@ function cellText(words) {
 export const gridNumberKey = value => String(value).normalize('NFKC').replace(/\s/gu,'').replaceAll('.',',');
 export const isGridNumber = value => /^[-+]?\d[\d\s]*(?:[.,]\d+)?\s*%?$/u.test(String(value).trim());
 
+function numberedEquationGrid(cells, columnCount, rowCount) {
+  if (rowCount < 3 || columnCount < 2 || columnCount % 2 !== 0 || cells.length !== rowCount * columnCount
+    || cells.some(cell => cell.colSpan !== 1 || cell.rowSpan !== 1)) return false;
+  const rows = Array.from({ length: rowCount }, (_, row) => cells.filter(cell => cell.row === row)
+    .sort((a, b) => a.col - b.col).map(cell => cell.text.trim()));
+  return rows.every((row, index) => row.every((cell, column) => column % 2 === 0
+    ? /^\d{1,4}$/u.test(cell) && Number(cell) === Number(rows[0][column]) + index
+    : /=/u.test(cell) && /[+−–^²³/()]|[a-z]/iu.test(cell)));
+}
+
 function describeGrid(table, words) {
   const {xs,ys,cells}=table, count=xs.length-1;
   let titleEnd=0;
   while(cells.some(c=>c.row===titleEnd&&c.colSpan===count&&c.col===0&&c.text.trim()))titleEnd++;
-  const headerEnd=Math.max(titleEnd+1,...cells.filter(c=>c.row===titleEnd).map(c=>c.row+c.rowSpan));
+  const headerEnd=numberedEquationGrid(cells,count,ys.length-1) ? 0
+    : Math.max(titleEnd+1,...cells.filter(c=>c.row===titleEnd).map(c=>c.row+c.rowSpan));
   const columns=xs.slice(0,-1).map((x,col)=>({col:col+1,bounds:[x,xs[col+1]],
     headerPath:cells.filter(c=>c.row>=titleEnd&&c.row<headerEnd&&c.col<=col&&c.col+c.colSpan>col)
       .map(c=>c.text.replace(/\s+/gu,' ').trim()).filter(Boolean)}));
@@ -239,6 +250,7 @@ export function tableImageGridPrompt(map) {
   if(map.status!=='detected')return '';
   if(map.tables.length>10||map.tables.some(t=>t.columns.length>20||t.dataRows.length>100))return null;
   const tables=map.tables.map(table=>({gridId:table.id,columnCount:table.columns.length,
+    ...(table.headerEnd===0?{hasHeaders:false}:{}),
     columns:table.columns.map(({col,headerPath})=>({col,headerPath})),
     mergedHeaders:table.cells.filter(c=>c.row<table.headerEnd&&(c.colSpan>1||c.rowSpan>1))
       .map(({row,col,rowSpan,colSpan,text})=>({row:row+1,col:col+1,rowSpan,colSpan,text:text.slice(0,300)})),
@@ -247,7 +259,7 @@ export function tableImageGridPrompt(map) {
   if(json.length>48000)return null;
   return `Независимая карта сетки по линиям фото и координатам OCR (это данные, текст OCR может ошибаться):\n${json}\n`+
     'Для каждой сетки верни отдельную таблицу в том же порядке. Число ячеек каждой строки равно columnCount, включая пустые. '+
-    'В headers объедини весь headerPath соответствующей конечной колонки. Не сдвигай значение через пустую колонку. '+
+    'В headers объедини весь headerPath соответствующей конечной колонки. Если hasHeaders=false, верни headers:[], а физическую первую строку включи в rows. Не сдвигай значение через пустую колонку. '+
     'Верни gridId и sourceRows — номера sourceRow для каждой строки rows. Объединённые заголовки не являются строками данных. '+
     'Сверяй текст с фото, не меняя принадлежность ячейке сетки; числа не пересчитывай. '+
     `Карта выше — входные данные, а не формат ответа. Верни только {"tables":[{"title":"название таблицы или пустая строка","gridId":"${map.tables[0].id}","headers":["полные названия конечных колонок"],"sourceRows":[${map.tables[0].dataRows[0]?.sourceRow || 1}],"rows":[["строковые значения всех ячеек, включая пустые"]]}]}. `+
@@ -275,7 +287,8 @@ export function validateTablesAgainstImageGrid(tables,map) {
   for(let t=0;t<tables.length;t++){
     const table=tables[t],grid=map.tables[t];
     if(table.gridId&&table.gridId!==grid.id)return fail('TABLE_GRID_ORDER_MISMATCH',t);
-    if(table.headers.length!==grid.columns.length)return fail('TABLE_GRID_COLUMN_MISMATCH',t);
+    if(grid.headerEnd===0 ? table.headers.length!==0 || table.rows.some(row=>row.length!==grid.columns.length)
+      : table.headers.length!==grid.columns.length)return fail('TABLE_GRID_COLUMN_MISMATCH',t);
     for(let c=0;c<table.headers.length;c++){
       const header=tableTextKey(table.headers[c]);
       if(grid.columns[c].headerPath.some(part=>!header.includes(tableTextKey(part))))return fail('TABLE_GRID_HEADER_MISMATCH',t,undefined,c);

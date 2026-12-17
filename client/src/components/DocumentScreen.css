@@ -343,6 +343,7 @@
 .document-page__formatted-content li {
   margin-bottom: 5px;
   line-height: 1.5;
+  white-space: pre-line;
 }
 
 .document-page__formatted-content li > ul,

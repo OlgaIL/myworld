@@ -28,9 +28,9 @@ import { getProcessingGuardError, getUserProductAccess, mapPhotoInfo } from "../
 import { buildRecognizedResult, canRetryStoredEnrichment, shortNumericResult } from "../services/partialProcessingService.js";
 import { withAccountOperation } from "../services/accountOperationLocks.js";
 import { deletePhotosForUser } from "../services/photoDeletionService.js";
-import { extractDocumentTables, photoWithTableHeaderRows } from "../services/documentTableService.js";
+import { extractDocumentTables } from "../services/documentTableService.js";
 import { isTableSuspected } from "../utils/tableDetection.js";
-import { detectVerifiedSkewedTable, enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout, withCachedTableDetection, withRecoveredAnswerWorksheet } from "../services/ocrLayoutService.js";
+import { detectVerifiedSkewedTable, enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout, withRecoveredAnswerWorksheet } from "../services/ocrLayoutService.js";
 import { readFormulaState, startDocumentFormulas, withDocumentFormulas } from "../services/documentFormulaService.js";
 import { codeOnlyProcessingResult, reviewDocumentCodes } from "../services/documentCodeService.js";
 import { reviewDocumentLinks } from "../services/documentLinkService.js";
@@ -225,7 +225,7 @@ router.get("/api/photos/:id/info", requireAuthenticatedUser, async (req, res) =>
     }
 
     const restored = await withRecoveredAnswerWorksheet(photo);
-    res.json(mapPhotoInfo(await withDocumentFormulas(await withCachedTableDetection(restored))));
+    res.json(mapPhotoInfo(await withDocumentFormulas(restored)));
   } catch (error) {
     console.error("Photo info error:", error);
     res.status(500).json({ error: "PHOTO_INFO_FAILED" });
@@ -247,19 +247,18 @@ router.post("/api/photos/:id/formulas", requireAuthenticatedUser, withAccountOpe
 router.get("/api/photos/:id/tables", requireAuthenticatedUser, async (req, res) => {
   const photo = await findPhotoByFilenameAndUser(req.params.id, req.user.id);
   if (!photo) return res.status(404).json({ error: "PHOTO_NOT_FOUND" });
-  const detected = await withCachedTableDetection(photo);
-  return res.json(mapPhotoInfo(await photoWithTableHeaderRows(detected), { includeTableContent: true }));
+  return res.json(mapPhotoInfo(photo, { includeTableContent: true }));
 });
 
 router.post("/api/photos/:id/tables", requireAuthenticatedUser, withAccountOperation(async (req, res) => {
   const automatic = req.body?.automatic === true;
   const photo = await findPhotoByFilenameAndUser(req.params.id, req.user.id);
   if (!photo) return res.status(404).json({ error: "PHOTO_NOT_FOUND" });
-  if (photo.table_status === "ready") return res.json(mapPhotoInfo(await photoWithTableHeaderRows(photo), { includeTableContent: true }));
+  if (photo.table_status === "ready") return res.json(mapPhotoInfo(photo, { includeTableContent: true }));
   if (photo.status !== "processed") return res.status(409).json({
     error: "TABLE_DOCUMENT_NOT_READY", info: mapPhotoInfo(photo)
   });
-  if (!isTableSuspected(await withCachedTableDetection(photo))) {
+  if (!isTableSuspected(photo)) {
     return res.status(409).json({ error: "TABLE_NOT_DETECTED" });
   }
   const client = await getPool().connect();
@@ -287,7 +286,7 @@ router.post("/api/photos/:id/tables", requireAuthenticatedUser, withAccountOpera
     if (!locked) return res.status(409).json({ error: "TABLE_BUSY" });
     const current = await findPhotoByFilenameAndUser(req.params.id, req.user.id);
     if (!current) return res.status(404).json({ error: "PHOTO_NOT_FOUND" });
-    if (current.table_status === "ready") return res.json(mapPhotoInfo(await photoWithTableHeaderRows(current), { includeTableContent: true }));
+    if (current.table_status === "ready") return res.json(mapPhotoInfo(current, { includeTableContent: true }));
     if (current.status !== "processed") return res.status(409).json({
       error: "TABLE_DOCUMENT_NOT_READY", info: mapPhotoInfo(current)
     });
@@ -347,7 +346,7 @@ router.post("/api/photos/:id/tables", requireAuthenticatedUser, withAccountOpera
       catch { console.error("[table-attempt] result write failed"); }
       throw error;
     }
-    return res.json(mapPhotoInfo(await withCachedTableDetection(updated), { includeTableContent: true }));
+    return res.json(mapPhotoInfo(updated, { includeTableContent: true }));
   } finally {
     let discarded = false;
     if (locked) {

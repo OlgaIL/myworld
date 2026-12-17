@@ -36,3 +36,17 @@ test("replaces a verified fraction tail with the formula and preserves following
   const differentTail = { blocks: [{ type: "paragraph", text: "Формула пути: S = vot + at2 / 3." }] };
   assert.equal(mergeFormattedFormulas(differentTail, [formula]).content, differentTail);
 });
+
+test("keeps a reaction split within a paragraph in place and preserves the ion charge in both clipboard formats", () => {
+  const reaction = { id: "1", type: "chemistry", anchor: "2H 2 + O 2 → 2H2O", text: "2H₂ + O₂ → 2H₂O" };
+  const ion = { id: "2", type: "chemistry", anchor: "SO42-", text: "SO₄²⁻" };
+  const input = { blocks: [
+    { type: "heading", text: "Химия" },
+    { type: "paragraph", text: "2H 2 + O 2 →\n2H2O" },
+    { type: "paragraph", text: "Ион SO42-." }
+  ] };
+  const merged = mergeFormattedFormulas(input, [reaction, ion]);
+  assert.deepEqual([...merged.inserted], ["1", "2"]);
+  assert.equal(getFormattedText(merged.content), "Химия\n\n2H₂ + O₂ → 2H₂O\n\nИон SO₄²⁻.");
+  assert.match(getFormattedHtml(merged.content), /<p>2H₂ \+ O₂ → 2H₂O<\/p>\n<p>Ион SO₄²⁻\.<\/p>/u);
+});

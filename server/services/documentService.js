@@ -4,7 +4,7 @@ import { DOCUMENT_PAGE_LIMIT } from "../config/documentLimits.js";
 import { loadDocuments, loadDocumentActivity, lockDocumentRows, createDocumentForPage, resolveDocumentLocation } from "../repositories/documentsRepository.js";
 import { mapPhotoInfo } from "../utils/photos.js";
 import { withRecognizedTitle } from "../utils/recognizedTitle.js";
-import { withCachedTableDetection, withRecoveredAnswerWorksheet } from "./ocrLayoutService.js";
+import { withRecoveredAnswerWorksheet } from "./ocrLayoutService.js";
 import { withDocumentFormulas } from "./documentFormulaService.js";
 
 export class DocumentError extends Error {
@@ -75,7 +75,7 @@ export async function getDocument(userId, id) {
   const row = (await loadDocuments(userId, [id]))[0];
   if (row) {
     const pages = await Promise.all((row.pages || []).map(async page =>
-      withDocumentFormulas(await withCachedTableDetection(await withRecoveredAnswerWorksheet(page)))));
+      withDocumentFormulas(await withRecoveredAnswerWorksheet(page))));
     return mapDocument({ ...row, pages }, { detail: true });
   }
   const location = await resolveDocumentLocation(userId, { documentId: id });

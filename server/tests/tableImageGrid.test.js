@@ -3,7 +3,7 @@ import test from 'node:test';
 import sharp from 'sharp';
 import { buildTableImageGrid, tableImageGridPrompt, validateTablesAgainstImageGrid, attachImageGridHeaders, recoverHeaderBoundedGrid } from '../utils/tableImageGrid.js';
 import { buildGoogleOcrLayout } from '../utils/ocrLayout.js';
-import { extractDocumentTables, photoWithTableHeaderRows } from '../services/documentTableService.js';
+import { extractDocumentTables } from '../services/documentTableService.js';
 
 async function fixture(columns=10, scale=1, dottedBody=false) {
   const width=Math.round((columns*55+40)*scale),height=Math.round(210*scale);
@@ -133,22 +133,11 @@ test('a solid multilevel header and independently dotted body recover varying le
   assert.equal(await recoverHeaderBoundedGrid(Buffer.from('not an image'),{textAnnotations:[]},{left:0,right:100,top:0,bottom:100}),null);
 });
 
-test('header spans come from the image grid and ready results can gain them without modifying stored cells',async()=>{
-  const {layout,map,table}=await fixture();
+test('header spans come from the image grid without modifying extracted cells',async()=>{
+  const {map,table}=await fixture();
   const decorated=attachImageGridHeaders([table],map)[0];
   assert.equal(decorated.headerRows.length,2);
   assert.equal(decorated.headerRows[0][0].rowSpan,2);
   assert.equal(decorated.headerRows[0].filter(c=>c.colSpan===2).length,3);
   assert.deepEqual(decorated.rows,table.rows);assert.deepEqual(decorated.headers,table.headers);
-  const fs=await import('node:fs/promises'),bytes=await fs.readFile(new URL(import.meta.url));
-  const saved={table_status:'ready',storage_path:'synthetic',table_content:{blocks:[{type:'table',...table}]}};
-  const before=structuredClone(saved);
-  const result=await photoWithTableHeaderRows(saved,{
-    resolveImage:async()=>new URL(import.meta.url),
-    loadLayout:async()=>buildGoogleOcrLayout({textAnnotations:layout.textAnnotations},bytes,layout.rawText),
-    buildGrid:async()=>map
-  });
-  assert.deepEqual(result.table_content.blocks[0].headerRows,decorated.headerRows);
-  assert.deepEqual(result.table_content.blocks[0].rows,table.rows);
-  assert.deepEqual(saved,before);
 });

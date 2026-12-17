@@ -87,6 +87,11 @@ test("adds a self-canonical to every public page source", async () => {
 
 test("serves unique meaningful React prerenders without JavaScript or bot-specific content", async () => {
   const pages = [
+    { path: "/articles", title: "Инструкции по распознаванию текста — Word2you", h1: "Инструкции по распознаванию текста", text: "Практические советы по работе" },
+    { path: "/articles/copy-text-from-photo-phone", title: "Как скопировать текст с фото на iPhone и Android", h1: "Как скопировать текст с фото на iPhone и Android", text: "Google Фото и Google Lens" },
+    { path: "/articles/handwriting-to-typed-text", title: "Как перевести рукописный текст в печатный — Word2you", h1: "Как перевести рукописный текст в печатный", text: "Сверьте с оригиналом" },
+    { path: "/articles/scan-to-word", title: "Как перенести текст скана в Word — Word2you", h1: "Как перенести текст скана в Word", text: "не выгрузка файла .docx" },
+    { path: "/articles/photograph-document", title: "Как сфотографировать документ для распознавания текста", h1: "Как сфотографировать тетрадь или документ для распознавания", text: "Найдите ровный свет" },
     { path: "/packages", title: "Цены и пакеты обработок — Word2you", h1: "Цены и пакеты обработок", text: "Что считается обработкой?" },
     { path: "/", title: "Фото записи в текст и личный архив — Word2you", h1: "Фото записи — в текст и личный архив", text: "Загрузите фото с телефона" },
     { path: "/photo-to-text", title: "Скопировать текст с фото онлайн — Word2you", h1: "Распознайте текст с фото и скопируйте результат", text: "Конспекты и заметки" },

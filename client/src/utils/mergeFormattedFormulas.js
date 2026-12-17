@@ -5,16 +5,17 @@ function escapeRegex(value) {
 }
 
 const trailingOperator = /[=+−\-×·•⋅*÷/]\s*$/u;
+const reactionArrow = /[→↔⇌⇒⇄=]|->/u;
 const mathTwins = ["aа", "cс", "eе", "oо", "pр", "xх", "AА", "CС", "EЕ", "OО", "PР", "XХ"];
 
-function anchorPattern(value, relaxed = false) {
+function anchorPattern(value, { relaxed = false, multiline = false } = {}) {
   const chars = [...value.replace(/\s/gu, "")];
   return chars.map((char, index) => {
     const pair = relaxed && mathTwins.find(letters => letters.includes(char));
     const token = pair ? `[${pair}]` : escapeRegex(char);
     return relaxed && char === ")" && chars[index + 1] === "("
       ? token + "(?:[^\\S\\r\\n]*[×·•⋅*])?" : token;
-  }).join("[^\\S\\r\\n]*");
+  }).join(multiline ? "\\s*" : "[^\\S\\r\\n]*");
 }
 function mathKey(value) {
   return value.normalize("NFKC").replace(/[\s^]/gu, "").replace(/[−–]/gu, "-")
@@ -65,17 +66,18 @@ export function mergeFormattedFormulas(content, formulas) {
   });
   const changes = [];
   for (const formula of formulas) {
-    if (!formula.anchor || formula.uncertain) continue;
-    const anchor = anchorPattern(formula.anchor);
-    if (!anchor) continue;
+    if (formula.uncertain || !formula.anchor && formula.type !== "chemistry") continue;
     const boundary = formula.type === "math" && trailingOperator.test(formula.anchor) ? "" : "(?![\\p{L}\\p{N}_])";
     const matchAnchor = value => {
+      if (!value) return [];
       const pattern = new RegExp(`(?<![\\p{L}\\p{N}_$])${value}${boundary}`, "gu");
       return locations.flatMap(location => [...location.text.matchAll(pattern)].map(match => ({ location, match })));
     };
-    const exact = matchAnchor(anchor);
-    const found = !exact.length && formula.type === "math" && formula.anchor.includes("√")
-      ? matchAnchor(anchorPattern(formula.anchor, true)) : exact;
+    const multiline = formula.type === "chemistry" && reactionArrow.test(formula.anchor || formula.text);
+    const exact = matchAnchor(anchorPattern(formula.anchor || "", { multiline }));
+    const found = !exact.length && formula.type === "chemistry" ? matchAnchor(anchorPattern(formula.text, { multiline }))
+      : !exact.length && formula.type === "math" && formula.anchor.includes("√")
+      ? matchAnchor(anchorPattern(formula.anchor, { relaxed: true })) : exact;
     if (found.length !== 1) continue;
     const { location, match } = found[0];
     const end = formulaEnd(location.text, match.index + match[0].length, formula);

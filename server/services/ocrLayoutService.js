@@ -70,25 +70,6 @@ export async function loadVerifiedOcrLayout(document, {
   } catch { return null; }
 }
 
-// Older records may have verified coordinates but no table flag from processing.
-export async function withCachedTableDetection(document, {
-  guest = false, runQuery = query,
-  readImage = async source => fs.readFile(await managedFile(source, guest ? ["guests", "legacy"] : ["users", "legacy"]))
-} = {}) {
-  if (document.status !== "processed" || isTableSuspected(document)
-    || hasCoordinateRequisiteTable(document.formatted_content)) return document;
-  let image;
-  const layout = await loadVerifiedOcrLayout(document, {
-    guest, runQuery, readImage: async source => { image = await readImage(source); return image; }
-  });
-  if (!layout || layout.text !== document.ocr_text) return document;
-  if (isTableSuspected(document, layout)) return { ...document, has_table: true };
-  try {
-    if (await hasImageTable(image, layout)) return { ...document, has_table: true };
-  } catch { /* Leave documents with unavailable image evidence on the existing path. */ }
-  return document;
-}
-
 // Retrying formatting must only read an existing, owned cache: never invoke OCR.
 export async function loadRequisiteOcrLayout(document, { env = process.env, ...options } = {}) {
   if (!isAnswerWorksheet(document?.ocr_text) && !isRequisiteLayoutEnabled(env)

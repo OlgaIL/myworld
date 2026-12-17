@@ -1,8 +1,10 @@
 import { layoutWords, linesOf } from "./tableLayout.js";
+import { rotateFormulaBox, uprightFormulaLayout } from "./formulaOrientation.js";
 
 const cellReference = /\$?[A-Z]{1,3}\$?\d{1,7}\b/u;
 const relation = /[=≤≥≠≈<>]/u;
 const operation = /[+−–*×·÷/^√∫∑]/u;
+const reactionArrow = /[→⇌⇒⇄]|->/u;
 const trigFunction = /(?<![\p{L}\d_])(?:arc)?(?:sin|cos|tan|cot|tg|ctg)(?=\s|[(²³⁰-⁹]|(?:\p{L})(?![\p{L}\p{N}_]))/giu;
 const printedTrig = /(?:arc)?(?:sin|cos|tan|cot|tg|ctg)\s+\p{L}|[√²³]/iu;
 const chemistry = /^(?:\d*\s*)?(?:[A-Z][a-z]?[\d₀-₉]*|[()[\]\d₀-₉])+[²³⁴⁵⁶⁷⁸⁹¹⁰⁺⁻+−-]*$/u;
@@ -11,10 +13,62 @@ const elements = new Set(("H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc
   + "Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu "
   + "Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og").split(" "));
 const mathInstruction = /(?:реш(?:и|ите)\s+уравнение|вычисл(?:и|ите)|найдите\s+значение)/iu;
+const exerciseHeading = /^(?:(?:\d{1,3}\s*[.)]|[∞•])\s*)?(?:(?:реш(?:и|ите|ить)\s+(?:примеры|(?:однородн\p{L}+\s+)?уравнени\p{L}*)(?=$|\s|[:,.])|вычисл(?:и|ите|ить)(?=$|\s|[:,.])|най(?:ди|дите|ти)(?=$|\s|[:,.])|(?:упр\.|упражнени\p{L}*|задача)\s*(?:№\s*)?\d)|(?:calculate|evaluate|solve|simplify|find the value)(?=$|\s|[:,.]))/iu;
+const referenceHeading = /^(?:(?:\d{1,3}\s*[.)]|[∞•])\s*)?(?:справка|памятка|(?:(?:основные|справочные|тригонометрические|математические)\s+){0,2}(?:формул(?:а|ы)|тождеств(?:о|а))(?:\s+\p{L}+){0,4}|reference|identities|formulas?)\s*(?=$|:)/iu;
+const unfinishedArithmetic = /^(?=[^=]*\d)(?=[^=]*[+−–*×·÷/\-])[\d\s.,()+−–*×·÷/\-]+=\s*$/u;
 
 function isSpecies(value) {
   const symbols = value.match(/[A-Z][a-z]?/gu) || [];
   return chemistry.test(value) && symbols.length > 0 && symbols.every(symbol => elements.has(symbol));
+}
+
+export function isChemicalReaction(text) {
+  const sides = text.trim().replace(/[.;]$/u, "").split(/\s*(?:[→↔⇌⇒⇄=]|->)\s*/u);
+  const terms = [];
+  const valid = sides.length === 2 && sides.every(side => {
+    const species = side.replace(/^>\s*/u, "").split(/\s*\+(?!\s*(?:\+|$))\s*/u);
+    return species.length > 0 && species.every(part => {
+      const term = latinChemistry(part.replace(/\s/gu, "").replace(/[↑↓]$/u, ""))
+        .replace(/^0(?=[₀-₉])/u, "O").replace(/([A-Za-z][₂2])0$/u, "$1O");
+      terms.push(term);
+      return isSpecies(term);
+    });
+  });
+  return valid && terms.some(term => (term.match(/[A-Z]/gu) || []).length > 1 || /[₀-₉]/u.test(term));
+}
+
+const ionLabel = /^(?:катион|анион|радикал|ион)$/iu;
+const chemistryLetter = /[ВСНОРКХа]/gu;
+const latinChemistry = value => value.replace(chemistryLetter, letter =>
+  ({ В: "B", С: "C", Н: "H", О: "O", Р: "P", К: "K", Х: "X", а: "a" })[letter]);
+const chemistryContext = /гидроксид|неорганическ|диссоциац|оксидами|гибридизац|сопряжени/iu;
+
+function isNamedIon(value) {
+  const plain = latinChemistry(value).replace(/[°•·]$/u, "");
+  return !/^[IVXLCDM]+$/u.test(plain) && (plain.match(/[A-Z]/gu) || []).length >= 2 && (isSpecies(plain)
+    || /^R(?:[A-Z][a-z]?[\d₀-₉]*){2,}[²³⁴⁵⁶⁷⁸⁹¹⁰⁺⁻+−-]*$/u.test(plain) && isSpecies(plain.slice(1)));
+}
+
+function inlineCompounds(words) {
+  const found = [];
+  for (let start = 0; start < words.length; start++) {
+    let best = -1;
+    let joined = "";
+    for (let end = start; end < Math.min(start + 8, words.length); end++) {
+      const word = words[end], previous = words[end - 1];
+      if (end > start && word.left - previous.right > Math.min(word.height, previous.height) * 0.18) break;
+      joined += word.text;
+      const cleaned = latinChemistry(joined);
+      const clearSpecies = /[a-z\d₀-₉⁺⁻]|^(?:KOH|NaOH)$/u.test(cleaned)
+        && (isNamedIon(cleaned) || /^[A-Z][a-z][\d₀-₉]+$/u.test(cleaned) && isSpecies(cleaned));
+      const balanced = (cleaned.match(/\(/gu) || []).length === (cleaned.match(/\)/gu) || []).length;
+      if (clearSpecies && balanced) best = end;
+    }
+    if (best < start) continue;
+    found.push(words.slice(start, best + 1));
+    start = best;
+  }
+  return found;
 }
 
 export function hasPrintedTrigonometry(text) {
@@ -22,9 +76,11 @@ export function hasPrintedTrigonometry(text) {
 }
 
 function classify(text, before, nearby) {
+  if (/[→↔⇌⇒⇄=]|->/u.test(text) && isChemicalReaction(text)) return { type: "chemistry", confidence: "clear" };
   if (/^=\s*[+−-]?\d+(?:[.,]\d+)?[.;]?$/u.test(text) && hasPrintedTrigonometry(before)) {
     return { type: "math", confidence: "suggested", partial: true, verticalContinuation: true };
   }
+  if (/^=\s*(?:=|[+−-]?\d+(?:[.,]\d+)?[.;]?\s*$)/u.test(text)) return null;
   if (/^\s*=\s*\S/u.test(text)) {
     const strong = cellReference.test(text) || /^\s*=\s*[\p{L}_][\p{L}\d_.]*\s*\(/u.test(text);
     return { type: "excel", confidence: strong ? "clear" : "suggested" };
@@ -36,7 +92,7 @@ function classify(text, before, nearby) {
   if (knownSpecies && !looksLikeCell && species.some(part => chemicalEvidence.test(part))) {
     return { type: "chemistry", confidence: "clear" };
   }
-  if (/[→⇌⇒⇄]|->/u.test(text) && knownSpecies) {
+  if (reactionArrow.test(text) && knownSpecies) {
     return { type: "chemistry", confidence: "suggested" };
   }
   const shortTokens = !/\p{L}{4,}/u.test(text.replace(/\b(?:sqrt|frac)\b/gu, "").replace(trigFunction, ""));
@@ -60,6 +116,7 @@ function combineMathFragments(candidates) {
   for (const tail of candidates.filter(candidate => candidate.type === "math" && candidate.partial)) {
     const nearby = candidates.filter(other => {
       if (other.type !== "math" || other.partial) return false;
+      if (other.exercise !== tail.exercise) return false;
       if (tail.verticalContinuation) return other.lineIndex === tail.lineIndex - 1
         && hasPrintedTrigonometry(other.ocr) && Math.abs(other.left - tail.left) <= tail.height * 2;
       if (relation.test(other.ocr)) return false;
@@ -109,19 +166,42 @@ function splitMathLine(words) {
 }
 
 // Used only with the verified Google artifact. The first annotation is the page text.
-export function detectFormulas(layout) {
-  if (!layout?.width || !layout.height || layout.textAnnotations?.length > 5000) return [];
+export function detectFormulas(source, { includeExercises = false } = {}) {
+  if (!source?.width || !source.height || !Array.isArray(source.textAnnotations)
+    || source.textAnnotations.length > 5000) return [];
+  const { layout, rotation } = uprightFormulaLayout(source);
+  const chemicalPage = chemistryContext.test(layout.text || "");
   const words = layoutWords(layout.textAnnotations);
   const lines = linesOf(words);
   const candidates = [];
+  let inExercise = false;
   for (const [index, line] of lines.entries()) {
+    const lineText = line.words.map(word => word.text).join(" ");
+    if (exerciseHeading.test(lineText)) inExercise = true;
+    if (referenceHeading.test(lineText)) inExercise = false;
     const chunks = [[]];
     for (const word of line.words) {
       const previous = chunks.at(-1).at(-1);
       if (previous && word.left - previous.right > Math.max(word.height, previous.height) * 2.4) chunks.push([]);
       chunks.at(-1).push(word);
     }
-    for (const chunk of chunks.flatMap(words => words[0].text.startsWith("=") ? [words] : splitMathLine(words))) {
+    const ionChunks = line.words.flatMap((word, position) => {
+      const ion = line.words[position + 1];
+      if (!ionLabel.test(word.text) || !ion || !isNamedIon(ion.text)) return [];
+      const next = line.words[position + 2];
+      return [{ words: next && /^[°•·⁺⁻]$/u.test(next.text) ? [ion, next] : [ion], namedIon: true }];
+    });
+    const ordinary = chunks.flatMap(words => words[0].text.startsWith("=") ? [words] : splitMathLine(words));
+    const inline = chemicalPage ? ordinary.flatMap(group => {
+      const text = group.map(word => word.text).join(" ");
+      if (isChemicalReaction(text)) return [];
+      return inlineCompounds(group).filter(words => !ionChunks.some(ion => words.some(word => ion.words.includes(word))))
+        .map(words => ({ words, namedIon: true }));
+    }) : [];
+    const entries = [...ordinary.map(words => ({ words, namedIon: false })), ...ionChunks, ...inline]
+      .sort((a, b) => a.words[0].left - b.words[0].left);
+    for (const { words: chunk, namedIon } of entries) {
+      if (!namedIon && [...ionChunks, ...inline].some(ion => ion.words.every(word => chunk.includes(word)))) continue;
       const before = lines[index - 1]?.words.map(word => word.text).join(" ") || "";
       let text = chunk.map(word => word.text).join(" ").trim();
       const operandWithFaintOperator = /^\d{1,3}\.\s+\(/u.test(text) && mathInstruction.test(before);
@@ -135,7 +215,7 @@ export function detectFormulas(layout) {
       const neighbors = words.filter(word => word.right > left - height && word.left < right + height
         && Math.abs(word.y - line.y) <= height * 2.4 && !chunk.includes(word));
       const verticalNeighbors = neighbors.some(word => word.y < top || word.y > bottom);
-      let kind = classify(text, before, verticalNeighbors);
+      let kind = namedIon ? { type: "chemistry", confidence: "clear" } : classify(text, before, verticalNeighbors);
       const colon = text.indexOf(":");
       if (!kind && colon >= 0 && !text.startsWith("=")) {
         const tail = text.slice(colon + 1).trim().replace(/[.;]$/u, "");
@@ -150,9 +230,15 @@ export function detectFormulas(layout) {
       const box = { left: Math.max(0, Math.floor(left - horizontal)), top: Math.max(0, Math.floor(top - vertical)),
         right: Math.min(layout.width, Math.ceil(right + horizontal)), bottom: Math.min(layout.height, Math.ceil(bottom + vertical)) };
       if (box.left >= box.right || box.top >= box.bottom) continue;
-      candidates.push({ ocr: text, ...kind, box, left, right, y: line.y, height, lineIndex: index,
+      const exercise = kind.type === "math" && (inExercise || unfinishedArithmetic.test(text))
+        || inExercise && kind.type === "excel" && kind.confidence === "suggested";
+      candidates.push({ ocr: text, ...kind, exercise, box, left, right, y: line.y, height, lineIndex: index,
         words: [...chunk, ...neighbors].slice(0, 40).map(({ text, left, top, right, bottom }) => ({ text, left, top, right, bottom })) });
     }
   }
-  return combineMathFragments(candidates);
+  const project = box => rotateFormulaBox(box, layout.width, layout.height, 360 - rotation);
+  const grouped = combineMathFragments(candidates).map(candidate => rotation ? { ...candidate, rotation,
+    box: project(candidate.box), words: candidate.words.map(project) } : candidate);
+  return includeExercises ? grouped : grouped.filter(candidate => !candidate.exercise)
+    .map(({ exercise, ...candidate }) => candidate);
 }
