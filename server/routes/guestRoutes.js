@@ -26,7 +26,7 @@ import {
   processImageWithPipeline
 } from "../services/processingPipelineService.js";
 import { getGuestDocumentAccess, getGuestDocumentExpiryDate, getGuestUploadGuardError, GUEST_SESSION_COOKIE_NAME, isGuestDocumentExpired, mapGuestDocumentInfo, parseCookies } from "../utils/guest.js";
-import { detectVerifiedSkewedTable, enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout, withRecoveredAnswerWorksheet } from "../services/ocrLayoutService.js";
+import { detectVerifiedSkewedTable, enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout, withRecoveredDocumentStructure } from "../services/ocrLayoutService.js";
 import { readFormulaState, startDocumentFormulas } from "../services/documentFormulaService.js";
 import { codeOnlyProcessingResult, reviewDocumentCodes } from "../services/documentCodeService.js";
 import { reviewDocumentLinks } from "../services/documentLinkService.js";
@@ -289,7 +289,7 @@ async function buildGuestStateForSession(guestSession, req) {
   const guestDocuments = await listGuestDocumentsBySessionId(guestSession.id, authenticatedUserId(req));
   const resolvedDocuments = await Promise.all(guestDocuments.map(async document => {
     const { record, guest } = await guestFormulaOwner(document);
-    const restored = await withRecoveredAnswerWorksheet(document, { guest: true });
+    const restored = await withRecoveredDocumentStructure(document, { guest: true });
     return { ...restored,
       formulas: record ? await readFormulaState(record, { guest }) : null };
   }));

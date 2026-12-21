@@ -135,6 +135,15 @@ test("a malformed formula response entry does not hide another valid formula", a
   assert.deepEqual(partial.diagnostic.rejected, [{ id: "2", reason: "INVALID_LATEX" }]);
 });
 
+test("keeps a simple OCR-attested chemical species when its LaTeX is absent", () => {
+  const candidate = { id: "1", type: "chemistry", ocr: "RCOO °" };
+  const response = text => JSON.stringify({ formulas: [{ id: "1", type: "chemistry", text, uncertain: false }] });
+  assert.deepEqual(parseFormulaResponse(response("RCOO•"), [candidate], candidate.ocr), [
+    { id: "1", type: "chemistry", text: "RCOO•", uncertain: false, anchor: candidate.ocr }
+  ]);
+  assert.throws(() => parseFormulaResponse(response("RCOO⁻"), [candidate], candidate.ocr));
+});
+
 test("groups every factor under a verified radical bar", async () => {
   const width = 110, height = 50;
   const image = Buffer.alloc(width * height, 255);
@@ -222,7 +231,40 @@ test("keeps a chemical reaction despite OCR artifacts and uses verified charge n
   assert.equal(parseFormulaResponse(input, [candidate], ocr)[0].type, "chemistry");
   const ion = { id: "1", type: "chemistry", text: "SO42-", latex: "\\mathrm{SO}_4^{2-}", uncertain: false };
   assert.equal(publicFormulaState({ items: [ion] }).items[0].text, "SO₄²⁻");
+  const aluminate = { id: "2", type: "chemistry", text: "КОН + HAlO₂ = KAlO₂ + Н20",
+    latex: "\\mathrm{KOH} + \\mathrm{HAlO_2} = \\mathrm{KAlO_2} + \\mathrm{H_2O}", uncertain: false };
+  assert.equal(publicFormulaState({ items: [aluminate] }).items[0].text, "KOH + HAlO₂ = KAlO₂ + H₂O");
+  const reversible = { id: "3", type: "chemistry", text: "MnOH+ ↔ Mn2+ + OH-",
+    latex: "\\mathrm{MnOH}^{+} \\leftrightarrow \\mathrm{Mn}^{2+} + \\mathrm{OH}^{-}", uncertain: false };
+  assert.equal(publicFormulaState({ items: [reversible] }).items[0].text, "MnOH⁺ ↔ Mn²⁺ + OH⁻");
   assert.deepEqual(detectFormulas(artifact(["= = −24 − 8 + 4i", "= 0"])), []);
+});
+
+test("records chemical candidates omitted by the provider without starting another request", async () => {
+  const layout = artifact(["KOH + HAlO2 = KAlO2 + H2O", "SO₄²⁻"]);
+  const candidates = detectFormulas(layout);
+  assert.equal(candidates.length, 2);
+  const [first, omitted] = candidates;
+  let requests = 0;
+  const state = await collectFormulaResult({ image, layout, candidates, hasSuggested: false,
+    recognize: input => recognizeFormulaFragments({ ...input, complete: async ({ messages }) => {
+      requests++;
+      const [evidence, firstLabel, firstCrop, secondLabel, secondCrop] = messages[1].content;
+      const { candidates: sent, chemistryNote } = JSON.parse(evidence.text);
+      assert.deepEqual(sent.map(item => item.id), [first.id, omitted.id]);
+      assert.match(chemistryNote, /each candidate ID independently/u);
+      assert.match(firstLabel.text, new RegExp(`candidate ${first.id}\\.`));
+      assert.match(secondLabel.text, new RegExp(`candidate ${omitted.id}\\.`));
+      for (const crop of [firstCrop, secondCrop]) assert.match(crop.image_url.url, /^data:image\/png;base64,/u);
+      return answer([{ id: first.id, type: "chemistry", text: "KOH + HAlO₂ = KAlO₂ + H₂O",
+        latex: "KOH + HAlO_2 = KAlO_2 + H_2O", uncertain: false }]);
+    } })
+  });
+  assert.equal(requests, 1);
+  assert.equal(state.status, "ready");
+  assert.equal(state.hasSuggested, true);
+  assert.deepEqual(state.items.map(item => item.id), [first.id]);
+  assert.deepEqual(state.diagnostic.omittedChemistryIds, [omitted.id]);
 });
 
 test("groups chemistry across rotated OCR words and sends an upright crop with matching coordinates", async () => {

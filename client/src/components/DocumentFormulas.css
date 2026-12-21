@@ -15,9 +15,8 @@
 
 .document-page__formula-row {
   display: grid;
-  grid-template-columns: auto minmax(0, max-content) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: start;
   gap: 12px;
 }
 
@@ -29,12 +28,17 @@
 .document-page__formula-value {
   min-width: 0;
   padding-block: 4px;
-  overflow-x: auto;
-  overflow-y: hidden;
 }
 
 .document-page__formula-value .katex {
   white-space: normal;
+}
+
+@media (max-width: 720px) {
+  .document-page__formula-value {
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
 }
 
 .document-page__formula-type {

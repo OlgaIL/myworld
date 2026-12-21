@@ -1,4 +1,5 @@
 import { getFormattedList } from "./formattedText.js";
+import { chemicalCharacterSpellings } from "../../../shared/chemicalNotation.mjs";
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
@@ -8,11 +9,11 @@ const trailingOperator = /[=+−\-×·•⋅*÷/]\s*$/u;
 const reactionArrow = /[→↔⇌⇒⇄=]|->/u;
 const mathTwins = ["aа", "cс", "eе", "oо", "pр", "xх", "AА", "CС", "EЕ", "OО", "PР", "XХ"];
 
-function anchorPattern(value, { relaxed = false, multiline = false } = {}) {
+function anchorPattern(value, { relaxed = false, chemistry = false, multiline = false } = {}) {
   const chars = [...value.replace(/\s/gu, "")];
   return chars.map((char, index) => {
-    const pair = relaxed && mathTwins.find(letters => letters.includes(char));
-    const token = pair ? `[${pair}]` : escapeRegex(char);
+    const equivalents = chemistry ? chemicalCharacterSpellings(char) : relaxed && mathTwins.find(letters => letters.includes(char));
+    const token = equivalents ? `[${escapeRegex(equivalents).replaceAll("-", "\\-")}]` : escapeRegex(char);
     return relaxed && char === ")" && chars[index + 1] === "("
       ? token + "(?:[^\\S\\r\\n]*[×·•⋅*])?" : token;
   }).join(multiline ? "\\s*" : "[^\\S\\r\\n]*");
@@ -75,9 +76,15 @@ export function mergeFormattedFormulas(content, formulas) {
     };
     const multiline = formula.type === "chemistry" && reactionArrow.test(formula.anchor || formula.text);
     const exact = matchAnchor(anchorPattern(formula.anchor || "", { multiline }));
-    const found = !exact.length && formula.type === "chemistry" ? matchAnchor(anchorPattern(formula.text, { multiline }))
-      : !exact.length && formula.type === "math" && formula.anchor.includes("√")
-      ? matchAnchor(anchorPattern(formula.anchor, { relaxed: true })) : exact;
+    let found = exact;
+    if (!found.length && formula.type === "chemistry") {
+      found = matchAnchor(anchorPattern(formula.text, { multiline }));
+      if (!found.length) {
+        found = matchAnchor(anchorPattern(formula.anchor || formula.text, { chemistry: true, multiline }));
+      }
+    } else if (!found.length && formula.type === "math" && formula.anchor.includes("√")) {
+      found = matchAnchor(anchorPattern(formula.anchor, { relaxed: true }));
+    }
     if (found.length !== 1) continue;
     const { location, match } = found[0];
     const end = formulaEnd(location.text, match.index + match[0].length, formula);

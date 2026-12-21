@@ -13,6 +13,9 @@ import { findSkewedTableGrid } from "../utils/skewedTableGrid.js";
 import { findNumericTable, NO_MEANING_NOTE, NUMERIC_TABLE_TITLE, UNREADABLE_TEXT_TITLE } from "../utils/numericTable.js";
 import { isAnswerWorksheet, recoverAnswerWorksheet } from "../utils/answerWorksheet.js";
 import { formattedContentToText } from "../utils/textCorrections.js";
+import {
+  keepReadablePage, mayContainClippedSpread, mayHaveDetachedQuizNumbers, readablePageOfSpread, restoreNumberedQuiz
+} from "../utils/photographedDocumentStructure.js";
 
 async function recoverWorksheet(layout, path, readImage = fs.readFile) {
   if (!path || !isAnswerWorksheet(layout?.text)) return null;
@@ -20,8 +23,9 @@ async function recoverWorksheet(layout, path, readImage = fs.readFile) {
   catch { return null; }
 }
 
-export async function withRecoveredAnswerWorksheet(document, { guest = false } = {}) {
-  if (document.status !== "processed" || !isAnswerWorksheet(document.ocr_text)) return document;
+export async function withRecoveredDocumentStructure(document, { guest = false } = {}) {
+  if (document.status !== "processed" || (!isAnswerWorksheet(document.ocr_text)
+    && !mayContainClippedSpread(document.ocr_text) && !mayHaveDetachedQuizNumbers(document.ocr_text))) return document;
   let image;
   const layout = await loadVerifiedOcrLayout(document, {
     guest,
@@ -31,6 +35,12 @@ export async function withRecoveredAnswerWorksheet(document, { guest = false } =
       return image;
     }
   });
+  const readablePage = readablePageOfSpread(layout);
+  const recovered = readablePage ? keepReadablePage(document.formatted_content, readablePage)
+    : restoreNumberedQuiz(document.formatted_content, layout);
+  if (recovered !== document.formatted_content) {
+    return { ...document, formatted_content: recovered, clean_text: formattedContentToText(recovered), corrections: [] };
+  }
   const formatted = layout && await recoverWorksheet(layout, document.storage_path, async () => image);
   if (!formatted) return document;
   const cleanText = formattedContentToText(formatted);
@@ -103,12 +113,24 @@ export async function recognizeVerifiedOcr(imagePath, pipeline, {
 export async function enrichWithVerifiedOcrLayout(text, pipeline, {
   layout = null, trigger, persistMetrics, sourceImage, enrich = enrichWithPipeline
 } = {}) {
-  const result = await enrich(text, pipeline, {
-    layout, layoutVerified: Boolean(layout), trigger, persistMetrics, ...(sourceImage ? { sourceImage } : {})
+  const readablePage = layout?.text === text ? readablePageOfSpread(layout) : null;
+  const result = await enrich(readablePage ?? text, pipeline, {
+    layout: readablePage ? null : layout, layoutVerified: Boolean(layout && !readablePage),
+    trigger, persistMetrics, ...(sourceImage ? { sourceImage } : {})
   });
   if (result.error) return result;
-  const worksheet = layout?.text === text && await recoverWorksheet(layout, sourceImage?.path);
-  if (worksheet) return { ...result, formattedContent: worksheet, cleanText: formattedContentToText(worksheet), corrections: [] };
+  if (readablePage) {
+    const formattedContent = keepReadablePage(result.formattedContent, readablePage);
+    return { ...result, formattedContent, cleanText: formattedContentToText(formattedContent),
+      corrections: formattedContent === result.formattedContent ? result.corrections : [] };
+  }
+  if (layout?.text === text) {
+    const quiz = restoreNumberedQuiz(result.formattedContent, layout);
+    if (quiz !== result.formattedContent) return { ...result, formattedContent: quiz,
+      cleanText: formattedContentToText(quiz), corrections: [] };
+    const worksheet = await recoverWorksheet(layout, sourceImage?.path);
+    if (worksheet) return { ...result, formattedContent: worksheet, cleanText: formattedContentToText(worksheet), corrections: [] };
+  }
   const noMeaning = result.textQuality === "no_meaningful_text";
   const unreadableTitle = result.title === UNREADABLE_TEXT_TITLE;
   if ((noMeaning || unreadableTitle) && layout?.text === text && findNumericTable(layout)) {

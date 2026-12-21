@@ -30,7 +30,7 @@ import { withAccountOperation } from "../services/accountOperationLocks.js";
 import { deletePhotosForUser } from "../services/photoDeletionService.js";
 import { extractDocumentTables } from "../services/documentTableService.js";
 import { isTableSuspected } from "../utils/tableDetection.js";
-import { detectVerifiedSkewedTable, enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout, withRecoveredAnswerWorksheet } from "../services/ocrLayoutService.js";
+import { detectVerifiedSkewedTable, enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadRequisiteOcrLayout, withRecoveredDocumentStructure } from "../services/ocrLayoutService.js";
 import { readFormulaState, startDocumentFormulas, withDocumentFormulas } from "../services/documentFormulaService.js";
 import { codeOnlyProcessingResult, reviewDocumentCodes } from "../services/documentCodeService.js";
 import { reviewDocumentLinks } from "../services/documentLinkService.js";
@@ -224,7 +224,7 @@ router.get("/api/photos/:id/info", requireAuthenticatedUser, async (req, res) =>
       return res.status(404).json({ error: "Photo not found" });
     }
 
-    const restored = await withRecoveredAnswerWorksheet(photo);
+    const restored = await withRecoveredDocumentStructure(photo);
     res.json(mapPhotoInfo(await withDocumentFormulas(restored)));
   } catch (error) {
     console.error("Photo info error:", error);

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildGoogleOcrLayout, matchesOcrLayout } from "../utils/ocrLayout.js";
-import { recognizeAndCacheOcr, loadPhotoOcrLayout, loadRequisiteOcrLayout, loadVerifiedOcrLayout } from "../services/ocrLayoutService.js";
+import { enrichWithVerifiedOcrLayout, recognizeAndCacheOcr, loadPhotoOcrLayout, loadRequisiteOcrLayout, loadVerifiedOcrLayout } from "../services/ocrLayoutService.js";
 import { extractDocumentTables } from "../services/documentTableService.js";
+import { readablePageOfSpread, restoreNumberedQuiz } from "../utils/photographedDocumentStructure.js";
 
 const image = Buffer.from("synthetic-source-image");
 const response = { fullTextAnnotation: { pages: [{ width: 300, height: 200 }] }, textAnnotations: [
@@ -11,6 +12,52 @@ const response = { fullTextAnnotation: { pages: [{ width: 300, height: 200 }] },
   ] } }
 ] };
 const layout = buildGoogleOcrLayout(response, image, "Repaired OCR text");
+
+function positionedWord(description, x, y, width = 25) {
+  return { description, boundingPoly: { vertices: [
+    { x, y }, { x: x + width, y }, { x: x + width, y: y + 10 }, { x, y: y + 10 }
+  ] } };
+}
+
+test("enrichment uses the readable page and rejects invented continuations at the edge", async () => {
+  const mainLines = ["this page begins inside a sentence", "The main page describes a reaction",
+    "There are five rows of notes", "They describe each step in order", "Keep all lines from this page"];
+  const main = mainLines.flatMap((line, i) => line.split(" ").map((word, j) => positionedWord(word, 100 + j * 55, 25 + i * 22, 38)));
+  const side = Array.from({ length: 10 }, (_, i) => positionedWord("fragment", 490 + (i % 2) * 55, 25 + Math.floor(i / 2) * 22, 38));
+  const spread = { text: `${mainLines.join("\n")}\nfragment\n2 of 9`, width: 590, height: 190,
+    textAnnotations: [{}, ...main, ...side] };
+  const expected = `…${mainLines.join("\n")}`;
+  assert.equal(readablePageOfSpread(spread), expected);
+  assert.equal(readablePageOfSpread({ ...spread, text: mainLines.join("\n") }), null);
+  const result = await enrichWithVerifiedOcrLayout(spread.text, {}, { layout: spread, enrich: async (text, _, options) => {
+    assert.equal(text, expected);
+    assert.equal(options.layout, null);
+    return { formattedContent: { blocks: [
+      { type: "paragraph", text: `In ${mainLines[0]}` },
+      { type: "paragraph", text: "Invisible chemical products expected after disintegration" }
+    ] }, corrections: ["fabricated text"] };
+  } });
+  assert.equal(result.cleanText, `…${mainLines[0]}`);
+  assert.deepEqual(result.corrections, []);
+});
+
+test("restores detached quiz numbers from their lines and leaves a complete numbered list intact", () => {
+  const heading = "Test questions";
+  const questions = ["Which choice is correct?", "What happens next?", "What should be copied?"];
+  const answers = ["A", "B", "C"];
+  const choices = "A) One B) Two C) Three";
+  const quiz = { text: `${heading}\n4.\n5.\n6.\n${questions.join("\n")}\n(Answer: A)`,
+    textAnnotations: [{}, positionedWord(heading, 8, 8, 90), ...questions.flatMap((question, i) => [
+      positionedWord(`${4 + i}.`, 8, 32 + 68 * i, 12), positionedWord(question, 32, 32 + 68 * i, 175),
+      positionedWord(choices, 32, 52 + 68 * i, 175), positionedWord(`(Answer: ${answers[i]})`, 32, 72 + 68 * i, 175)
+    ])] };
+  const split = { blocks: [{ type: "paragraph", text: "4." }, { type: "paragraph", text: "5." }] };
+  const restored = restoreNumberedQuiz(split, quiz);
+  assert.deepEqual(restored.blocks, [{ type: "heading", text: heading }, { type: "list", ordered: true, start: 4,
+    items: questions.map((question, i) => `${question} ${choices} (Answer: ${answers[i]})`) }]);
+  assert.equal(restoreNumberedQuiz(restored, quiz), restored);
+  assert.equal(restoreNumberedQuiz(split, { ...quiz, textAnnotations: quiz.textAnnotations.slice(0, -1) }), split);
+});
 
 test("guest table discovery reads only owned matching layouts and skips irrelevant images", async () => {
   const document = { id: 7, guest_session_id: 9, storage_path: "synthetic" };

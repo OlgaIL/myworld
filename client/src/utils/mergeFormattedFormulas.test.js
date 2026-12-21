@@ -50,3 +50,15 @@ test("keeps a reaction split within a paragraph in place and preserves the ion c
   assert.equal(getFormattedText(merged.content), "Химия\n\n2H₂ + O₂ → 2H₂O\n\nИон SO₄²⁻.");
   assert.match(getFormattedHtml(merged.content), /<p>2H₂ \+ O₂ → 2H₂O<\/p>\n<p>Ион SO₄²⁻\.<\/p>/u);
 });
+
+test("places a reaction when the formatter changes lookalike OCR characters", () => {
+  const formula = { id: "1", type: "chemistry", anchor: "КОН + HAlO2 = KAlO2 + Н20",
+    text: "KOH + HAlO₂ = KAlO₂ + H₂O", latex: "\\mathrm{KOH} + \\mathrm{HAlO_2} = \\mathrm{KAlO_2} + \\mathrm{H_2O}" };
+  const paragraph = "В «кислотной» форме. КОН + HAlO2 = KAlO2 + Н2О.";
+  const block = { type: "paragraph", text: paragraph };
+  const result = mergeFormattedFormulas({ blocks: [block] }, [formula]);
+  assert.deepEqual(result.rendered.get(paragraph), ["В «кислотной» форме. ", formula, "."]);
+  assert.equal(getFormattedText(result.content), `В «кислотной» форме. ${formula.text}.`);
+  assert.match(getFormattedHtml(result.content), /KOH \+ HAlO₂ = KAlO₂ \+ H₂O\./u);
+  assert.equal(mergeFormattedFormulas({ blocks: [block, block] }, [formula]).inserted.size, 0);
+});
