@@ -24,7 +24,7 @@ function previousArchive(userId) {
   return lastArchive && lastArchive.userId === userId ? lastArchive.documents : null;
 }
 
-export function useDocuments(userId) {
+export function useDocuments(userId, onSessionExpired) {
   const [documents,setDocuments]=useState(() => previousArchive(userId));
   const [error,setError]=useState("");
   const generation=useRef(0),docsRef=useRef(documents || []);
@@ -45,6 +45,7 @@ export function useDocuments(userId) {
       return loaded;
     } catch (error) {
       if (current === generation.current && sequence === readSequence.current && [401, 403].includes(error.response?.status)) {
+        if (error.response?.status === 401) onSessionExpired?.();
         if (lastArchive?.userId === userId) lastArchive = null;
         docsRef.current = [];
         setDocuments(null);
@@ -52,7 +53,7 @@ export function useDocuments(userId) {
       }
       throw error;
     }
-  },[userId]);
+  },[userId, onSessionExpired]);
   useEffect(() => {
     invalidate();
     const previous = previousArchive(userId);

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getAuthProviderMeta } from "../config/authProviders";
 import "./AuthProviders.css";
 
-function AuthMenu({ providers = [], onProviderLogin, className = "", source = "header_login" }) {
+function AuthMenu({ providers = [], onProviderLogin, className = "", source = "header_login", label = "Вход" }) {
   const [open, setOpen] = useState(false);
   const menuRef = useRef(null);
   const visibleProviders = Array.isArray(providers) ? providers : [];
@@ -45,7 +45,7 @@ function AuthMenu({ providers = [], onProviderLogin, className = "", source = "h
   return (
     <div className={`auth-menu ${className}`.trim()} ref={menuRef}>
       <button className="auth-button" type="button" onClick={() => setOpen((current) => !current)}>
-        Вход
+        {label}
       </button>
 
       {open && (

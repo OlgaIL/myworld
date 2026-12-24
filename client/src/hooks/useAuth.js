@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   getAuthProviders,
   getCurrentUser,
@@ -69,6 +69,11 @@ export function useAuth() {
   const [loading, setLoading] = useState(true);
   const [emailAuthOpen, setEmailAuthOpen] = useState(false);
   const [batchAuthError, setBatchAuthError] = useState(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const expireSession = useCallback(() => {
+    setUser(null);
+    setSessionExpired(true);
+  }, []);
 
   async function loadUser({ showLoading = true } = {}) {
     try {
@@ -166,6 +171,7 @@ export function useAuth() {
     try {
       await verifyEmailLoginCodeApi({ email, code, legalVersion: LEGAL_AGREEMENT_VERSION });
       const currentUser = await loadUser({ showLoading: false });
+      setSessionExpired(false);
       trackCompletedAuth(currentUser);
       setEmailAuthOpen(false);
       return currentUser;
@@ -178,6 +184,8 @@ export function useAuth() {
 
   return {
     user,
+    sessionExpired,
+    expireSession,
     authProviders,
     authLoading: loading,
     login: defaultLogin,

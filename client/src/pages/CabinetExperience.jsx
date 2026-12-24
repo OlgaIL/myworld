@@ -31,6 +31,7 @@ export default function CabinetExperience({
   batchUploadContext,
   onClearBatchUpload,
   onOpenImage,
+  onSessionExpired,
   requestLegalAgreement
 }) {
   const { search } = useLocation();
@@ -43,7 +44,7 @@ export default function CabinetExperience({
     ownerKey: user.id,
     onPhotosChanged: reloadUser
   });
-  const { documents, error: documentsError, reloadDocuments, removeDocuments } = useDocuments(user.id);
+  const { documents, error: documentsError, reloadDocuments, removeDocuments } = useDocuments(user.id, onSessionExpired);
   const documentReader = useMemo(createDocumentReader, []);
   const documentVersion = documentName?.startsWith("d-")
     ? documents?.find((item) => item.id === documentName.slice(2))?.structureVersion
@@ -305,6 +306,7 @@ export default function CabinetExperience({
             user={user}
             documentReader={documentReader}
             documentVersion={documentVersion}
+            onSessionExpired={onSessionExpired}
             onBack={closeDocument}
             onOpenImage={onOpenImage}
             reloadPhotos={reloadPhotos}

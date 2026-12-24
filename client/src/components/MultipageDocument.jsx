@@ -65,7 +65,7 @@ function GroupPage({page,user,embedded,onOpenImage,onBack,reload,onReport,tab,on
 }
 
 export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPhotos,reloadUser,upload,fallback,
-  documentReader,documentVersion,
+  documentReader,documentVersion,onSessionExpired,
   initialTextTab,autoRestoreTables=false}) {
   const input=useRef(null),inputContext=useRef(null),epoch=useRef(0),pageRoot=useRef(null),lastScrolled=useRef("");
   const {search}=useLocation();
@@ -100,12 +100,13 @@ export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPh
       return next;
     } catch (error) {
       if (current === epoch.current && sequence === readSequence.current && [401, 403, 404].includes(error.response?.status)) {
+        if (error.response?.status === 401) onSessionExpired?.();
         documentReader?.forget(name);
         setData(null);
       }
       throw error;
     }
-  },[documentReader,name]);
+  },[documentReader,name,onSessionExpired]);
   useEffect(()=>{
     invalidate();let cancelled=false;
     refresh(true).catch(e=>{if(!cancelled)setLoadError(api.documentErrorMessage(e));});

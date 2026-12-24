@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import AppHeader from "../components/AppHeader";
+import SessionExpired from "../components/SessionExpired";
 import ArchiveLoadingStatus from "../components/ArchiveLoadingStatus";
 import BatchUploadEntry from "../components/BatchUploadEntry";
 import GuestExperience from "../components/GuestExperience";
@@ -26,7 +27,7 @@ function App() {
   const tableIntent = hasTableIntent(search);
   const navigate = useNavigate();
   const { documentName } = useParams();
-  const { user, authProviders, authLoading, loginWithProvider, logout, reloadUser, batchAuthError, dismissBatchAuthError, emailAuthOpen } = useAuthContext();
+  const { user, sessionExpired, expireSession, authProviders, authLoading, loginWithProvider, logout, reloadUser, batchAuthError, dismissBatchAuthError, emailAuthOpen } = useAuthContext();
   const batchRouteContext = getBatchRouteContext(search);
   const [batchUploadContext, setBatchUploadContext] = useState(null);
   const {
@@ -48,8 +49,26 @@ function App() {
   const [guestImprovementDocumentId, setGuestImprovementDocumentId] = useState("");
   const recordLimit = Number(user?.recordLimit || 0);
   const recordsUsed = Number(user?.recordsUsed ?? 0);
+  const showSessionExpired = !user && (sessionExpired || Boolean(documentName));
+
+  useEffect(() => {
+    if (!user || authLoading) return;
+    try {
+      const saved = sessionStorage.getItem("word2you_return_document");
+      if (!saved) return;
+      sessionStorage.removeItem("word2you_return_document");
+      const { path } = JSON.parse(saved);
+      if (/^\/documents\/(?!upload(?:\?|$))[^/?#]+(?:\?[^#]*)?$/.test(path) && pathname !== path.split("?")[0]) {
+        navigate(path, { replace: true });
+      }
+    } catch { /* Session storage may be unavailable. */ }
+  }, [authLoading, navigate, pathname, user]);
 
   const requestProviderLogin = useCallback((providerId, options = {}) => {
+    if (showSessionExpired && documentName && documentName !== "upload") {
+      try { sessionStorage.setItem("word2you_return_document", JSON.stringify({ path: pathname + search })); }
+      catch { /* Login remains available without session storage. */ }
+    }
     if (!user && guestDocuments.length > 0) {
       trackGoal("auth_click_after_upload", {
         provider: providerId,
@@ -73,7 +92,7 @@ function App() {
         batchUpload: Boolean(options.batchUpload)
       });
     });
-  }, [guestDocuments.length, loginWithProvider, requestLegalAgreement, user]);
+  }, [documentName, guestDocuments.length, loginWithProvider, pathname, requestLegalAgreement, search, showSessionExpired, user]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -144,7 +163,9 @@ function App() {
         logoLinkEnabled={Boolean(documentName)}
       />
 
-      {!user && pathname === "/" && (batchRouteContext || batchAuthError) ? (
+      {showSessionExpired ? (
+        <SessionExpired documentName={documentName} providers={authProviders} onProviderLogin={requestProviderLogin} />
+      ) : !user && pathname === "/" && (batchRouteContext || batchAuthError) ? (
         <BatchUploadEntry
           providers={authProviders}
           onProviderLogin={requestBatchLogin}
@@ -175,6 +196,7 @@ function App() {
             batchUploadContext={batchUploadContext}
             onClearBatchUpload={() => setBatchUploadContext(null)}
             onOpenImage={setActivePhoto}
+            onSessionExpired={expireSession}
             requestLegalAgreement={requestLegalAgreement}
           />
         </Suspense>
