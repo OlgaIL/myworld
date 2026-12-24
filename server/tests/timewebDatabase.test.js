@@ -26,7 +26,23 @@ test("local stub providers: count requests and retries per document without coun
       if (name === "036_timeweb_llm_provider.sql") {
         await client.query("insert into llm_attempt_events (started_at,audience,pipeline,provider,trigger,input_kind,outcome,duration_ms) values (now(),'guest','standard','yandex','upload','text','success',1)");
       }
-      await client.query(await fs.readFile(new URL(name, dir), "utf8"));
+      if (name === "056_document_provider_requests.sql") {
+        await client.query(`with session as (
+          insert into guest_sessions (session_token) values ('pre-migration-session') returning id
+        )
+        insert into guest_documents (guest_session_id, filename, storage_path, status, ocr_text, expires_at)
+        select id, 'existing-guest.png', 'synthetic', 'processed', 'Сохранённый текст', now() + interval '1 day' from session`);
+        await client.query("create view synthetic_guest_projection as select status, ocr_text from guest_documents_visible");
+        const statsBefore = (await client.query("select count(*)::int as events from guest_activity_events")).rows;
+        await client.query(await fs.readFile(new URL(name, dir), "utf8"));
+        assert.deepEqual((await client.query("select * from synthetic_guest_projection")).rows,
+          [{ status: "processed", ocr_text: "Сохранённый текст" }]);
+        const { rows: [existing] } = await client.query("select provider_requests_id from guest_documents_visible");
+        assert.match(existing.provider_requests_id, /^[0-9a-f-]{36}$/u);
+        assert.deepEqual((await client.query("select count(*)::int as events from guest_activity_events")).rows, statsBefore);
+      } else {
+        await client.query(await fs.readFile(new URL(name, dir), "utf8"));
+      }
     }
     assert.equal((await client.query("select provider from llm_attempt_events")).rows[0].provider, "yandex");
     await assert.rejects(client.query("insert into llm_attempt_events (started_at,audience,pipeline,provider,trigger,input_kind,outcome,duration_ms) values (now(),'guest','standard','invalid','upload','text','success',1)"), { code: "23514" });

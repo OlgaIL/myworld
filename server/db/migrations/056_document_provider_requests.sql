@@ -1,5 +1,12 @@
 alter table photos add column provider_requests_id uuid not null default gen_random_uuid();
-alter table guest_documents add column provider_requests_id uuid not null default gen_random_uuid();
+
+-- A volatile default on ADD COLUMN rewrites the table and conflicts with the
+-- view's dependency on the guest_documents row type on PostgreSQL versions
+-- that enforce this restriction. Add the column before setting its default.
+alter table guest_documents add column provider_requests_id uuid;
+alter table guest_documents alter column provider_requests_id set default gen_random_uuid();
+update guest_documents set provider_requests_id = gen_random_uuid() where provider_requests_id is null;
+alter table guest_documents alter column provider_requests_id set not null;
 
 create or replace view guest_documents_visible as
   select * from guest_documents
