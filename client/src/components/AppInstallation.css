@@ -1,0 +1,96 @@
+.page-footer__install {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #1c7840;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.page-footer__install:hover {
+  text-decoration: underline;
+}
+
+.install-offer {
+  position: fixed;
+  z-index: 45;
+  inset: max(12px, env(safe-area-inset-top)) 12px auto;
+  width: min(440px, calc(100% - 24px));
+  box-sizing: border-box;
+  margin-inline: auto;
+  padding: 12px 16px;
+  border: 1px solid #cce5d6;
+  border-radius: 12px;
+  background: #f6fcf8;
+  color: #223f2c;
+  box-shadow: 0 8px 24px #172b2026;
+}
+
+.install-offer p {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.install-offer__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.install-action,
+.install-dismiss {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.install-action {
+  color: white;
+  background: #1c7840;
+}
+
+.install-dismiss {
+  color: #344c3c;
+  background: transparent;
+}
+
+.install-dialog {
+  width: min(400px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid #dfe5e1;
+  border-radius: 16px;
+  color: #1f2922;
+}
+
+.install-dialog::backdrop {
+  background: #18251bb3;
+}
+
+.install-dialog__content {
+  padding: 22px;
+}
+
+.install-dialog__content h2 {
+  margin: 10px 0;
+  font-size: 21px;
+}
+
+.install-dialog__content ol {
+  margin: 0 0 16px;
+  padding-inline-start: 22px;
+  line-height: 1.5;
+}
+
+.install-dialog__content li + li {
+  margin-top: 6px;
+}

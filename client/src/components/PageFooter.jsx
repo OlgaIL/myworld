@@ -1,9 +1,11 @@
 import { Link } from "react-router-dom";
 
-function PageFooter() {
+function PageFooter({ onInstall } = {}) {
   return (
     <footer className="page-footer">
-      <Link className="topbar__link" to="/articles">Инструкции</Link>
+      {onInstall && (
+        <button type="button" className="page-footer__install" onClick={onInstall}>Установить Word2you</button>
+      )}
       <Link className="topbar__link" to="/about">
         О проекте
       </Link>
@@ -19,6 +21,7 @@ function PageFooter() {
       <Link className="topbar__link" to="/consent">
         Согласие на обработку данных
       </Link>
+      <Link className="topbar__link" to="/articles">Инструкции</Link>
       <Link className="topbar__link" to="/requisites">
         Реквизиты
       </Link>

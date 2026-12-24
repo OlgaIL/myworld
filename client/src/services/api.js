@@ -1,4 +1,5 @@
 import axios from "axios";
+import { suggestInstallationAfterRecognition } from "./appInstallation.js";
 
 export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:4000";
 
@@ -258,7 +259,10 @@ export function getPhotoUrl(name) {
 export function processPhoto(id) {
   return axios
     .post(`${API_URL}/api/photos/${id}/process`)
-    .then((res) => res.data)
+    .then(({ data }) => {
+      suggestInstallationAfterRecognition(data);
+      return data;
+    })
     .catch((err) => {
       if (err.response) {
         throw Object.assign(new Error("Ошибка запуска обработки"), { response: err.response });

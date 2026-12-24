@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { suggestInstallationAfterRecognition } from "../services/appInstallation";
 import {
   getGuestDocument,
   retryGuestDocumentProcessing,
@@ -49,6 +50,7 @@ export function useGuestDocument(enabled = true) {
 
   async function addGuestDocument(file, options = {}) {
     const guestState = await uploadGuestPhoto(file, options);
+    suggestInstallationAfterRecognition(guestState?.document);
     const documents = Array.isArray(guestState?.documents) ? guestState.documents : [];
     setGuestDocuments(documents);
     setGuestDocument(guestState?.document || documents[0] || null);
@@ -59,6 +61,7 @@ export function useGuestDocument(enabled = true) {
   async function retryGuestDocument(id) {
     const guestState = await retryGuestDocumentProcessing(id);
     const documents = Array.isArray(guestState?.documents) ? guestState.documents : [];
+    suggestInstallationAfterRecognition(documents.find(document => String(document.id) === String(id)));
     setGuestDocuments(documents);
     setGuestDocument(guestState?.document || documents[0] || null);
     setGuestAccess(guestState?.access || DEFAULT_GUEST_ACCESS);

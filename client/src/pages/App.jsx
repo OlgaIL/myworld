@@ -1,7 +1,8 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import AppHeader from "../components/AppHeader";
 import SessionExpired from "../components/SessionExpired";
+import { InstallInstructions, InstallOffer } from "../components/AppInstallation";
 import ArchiveLoadingStatus from "../components/ArchiveLoadingStatus";
 import BatchUploadEntry from "../components/BatchUploadEntry";
 import GuestExperience from "../components/GuestExperience";
@@ -14,6 +15,13 @@ import { useAuthContext } from "../contexts/AuthContext";
 import { useGuestDocument } from "../hooks/useGuestDocument";
 import { useLegalAgreement } from "../hooks/useLegalAgreement";
 import { trackGoal } from "../services/analytics";
+import {
+  dismissInstallationOffer,
+  getInstallationState,
+  getServerInstallationState,
+  promptAppInstallation,
+  subscribeToInstallation
+} from "../services/appInstallation";
 import { getPhotoUrl } from "../services/api";
 import { clearPendingGuestResult, rememberPendingGuestResult } from "../utils/guestResultHandoff";
 import { rememberPendingImprovementDocument } from "../utils/improvementRequestHandoff";
@@ -24,6 +32,15 @@ const CabinetExperience = lazy(() => import("./CabinetExperience"));
 
 function App() {
   const { pathname, search } = useLocation();
+  const { platform: installPlatform, showOffer: showInstallOffer } = useSyncExternalStore(
+    subscribeToInstallation, getInstallationState, getServerInstallationState
+  );
+  const [installHelpOpen, setInstallHelpOpen] = useState(false);
+
+  async function installApp() {
+    if (installPlatform === "android" && await promptAppInstallation()) return;
+    setInstallHelpOpen(true);
+  }
   const tableIntent = hasTableIntent(search);
   const navigate = useNavigate();
   const { documentName } = useParams();
@@ -227,7 +244,13 @@ function App() {
         />
       )}
 
-      <PageFooter />
+      {showInstallOffer && (
+        <InstallOffer onInstall={installApp} onDismiss={dismissInstallationOffer} />
+      )}
+      {installPlatform && installHelpOpen && (
+        <InstallInstructions platform={installPlatform} onClose={() => setInstallHelpOpen(false)} />
+      )}
+      <PageFooter onInstall={pathname === "/" && installPlatform ? installApp : undefined} />
     </div>
   );
 }
