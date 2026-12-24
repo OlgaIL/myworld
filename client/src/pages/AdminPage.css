@@ -217,6 +217,41 @@
   margin-bottom: 12px;
 }
 
+.admin-report-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (min-width: 900px) {
+  .admin-report-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+.admin-report-card {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #dfe4ec;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.admin-report-card--wide {
+  grid-column: 1 / -1;
+}
+
+.admin-report-card > h3 {
+  margin: 0 0 12px;
+  color: #111827;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.admin-report-card > :last-child {
+  margin-bottom: 0;
+}
+
 .admin-llm-summary__heading h2 {
   margin: 0;
   font-size: 18px;

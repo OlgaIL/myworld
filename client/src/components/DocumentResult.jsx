@@ -2,9 +2,10 @@ import { getAiUnavailableMessage, getTextQualityMeta } from "../constants/docume
 import { getDocumentDisplayTitle } from "../utils/documentTitle";
 import DocumentTextVariants, { CopyButton } from "./DocumentTextVariants";
 import DocumentScreenStyles from "./DocumentScreenStyles";
+import DocumentProviderRequests from "./DocumentProviderRequests";
 
 export default function DocumentResult({
-  info, embedded = false, copiedMap, onCopy, retryAction, textOverride, ...variantProps
+  info, embedded = false, copiedMap, onCopy, retryAction, textOverride, providerRequests, ...variantProps
 }) {
   const enrichmentPending = info.status === "recognized"
     || (info.status === "error" && Boolean(info.text?.trim()) && info.error === "Yandex GPT failed");
@@ -26,6 +27,7 @@ export default function DocumentResult({
               />
             )}
           </div>
+          <DocumentProviderRequests requests={providerRequests} />
           {info.summary && (
             <div className="document-page__field">
               <p className="document-page__summary">{info.summary}</p>

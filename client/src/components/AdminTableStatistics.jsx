@@ -11,8 +11,8 @@ export default function AdminTableStatistics({ hours }) {
   }, [hours]);
   const current = state?.hours === hours ? state : null;
   const data = current?.data;
-  return <section aria-label="Сборка таблиц">
-    <h3 className="admin-llm-summary__subtitle">Сборка таблиц</h3>
+  return <section className="admin-report-card admin-report-card--wide" aria-labelledby="admin-table-attempts">
+    <h3 id="admin-table-attempts">Таблицы</h3>
     {current?.error ? <p className="admin-error">Статистика таблиц временно недоступна.</p> : !data
       ? <p className="admin-muted">Загрузка...</p> : <>
         <div className="admin-llm-summary__metrics">

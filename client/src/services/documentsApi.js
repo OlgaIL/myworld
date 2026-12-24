@@ -41,7 +41,8 @@ export function createDocumentReader() {
       return null;
     },
     remember(name, data) {
-      lastRead = { name, data };
+      const { providerRequests: _providerRequests, ...cacheable } = data;
+      lastRead = { name, data: cacheable };
     },
     forget(name) {
       if (lastRead?.name === name) lastRead = null;

@@ -6,6 +6,7 @@ import { mapPhotoInfo } from "../utils/photos.js";
 import { withRecognizedTitle } from "../utils/recognizedTitle.js";
 import { withRecoveredDocumentStructure } from "./ocrLayoutService.js";
 import { withDocumentFormulas } from "./documentFormulaService.js";
+import { getDocumentProviderRequests } from "./documentProviderRequests.js";
 
 export class DocumentError extends Error {
   constructor(code, status = 409) { super(code); this.code = code; this.status = status; }
@@ -70,17 +71,23 @@ export function mapDocument(row, { detail = false } = {}) {
 export async function listDocuments(userId) {
   return (await loadDocuments(userId)).map(row => mapDocument(row));
 }
-export async function getDocument(userId, id) {
+export async function getDocument(userId, id, { includeProviderRequests = false } = {}) {
   id = documentId(id);
   const row = (await loadDocuments(userId, [id]))[0];
   if (row) {
-    const pages = await Promise.all((row.pages || []).map(async page =>
-      withDocumentFormulas(await withRecoveredDocumentStructure(page))));
-    return mapDocument({ ...row, pages }, { detail: true });
+    const sourcePages = row.pages || [];
+    const [pages, providerRequests] = await Promise.all([
+      Promise.all(sourcePages.map(async page => withDocumentFormulas(await withRecoveredDocumentStructure(page)))),
+      includeProviderRequests ? getDocumentProviderRequests(sourcePages) : undefined
+    ]);
+    const result = mapDocument({ ...row, pages }, { detail: true });
+    if (includeProviderRequests) result.providerRequests = providerRequests;
+    return result;
   }
   const location = await resolveDocumentLocation(userId, { documentId: id });
   if (!location) throw documentRefusal("DOCUMENT_NOT_FOUND", 404);
-  return { ...await getDocument(userId, location.document_id), redirectedFrom: id, anchorPageId: String(location.photo_id) };
+  return { ...await getDocument(userId, location.document_id, { includeProviderRequests }),
+    redirectedFrom: id, anchorPageId: String(location.photo_id) };
 }
 export async function getPageLocation(userId, filename) {
   if (typeof filename !== "string" || !filename || filename.length > 255 || /[\\/\u0000-\u001f]/.test(filename))

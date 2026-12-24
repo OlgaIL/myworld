@@ -203,6 +203,15 @@
   }
 }
 
+.document-page__provider-requests {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.85rem;
+  margin: 0.5rem 0 0.75rem;
+  color: #4b5563;
+  font-size: 0.875rem;
+}
+
 .document-page__summary {
   color: #475467;
   line-height: 1.5;

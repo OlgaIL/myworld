@@ -157,6 +157,7 @@ export async function replaceGuestDocumentUpload(id, {
       set
         filename = $2,
         statistics_upload_id = gen_random_uuid(),
+          provider_requests_id = gen_random_uuid(),
         storage_path = $3,
         mime_type = $4,
         size_bytes = $5,

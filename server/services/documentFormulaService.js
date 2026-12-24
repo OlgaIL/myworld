@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import OpenAI from "openai";
+import { measuredTimewebFetch, withDocumentProviderRequests } from "./documentProviderRequests.js";
 import sharp from "sharp";
 import { query } from "../db/index.js";
 import { getTimewebOptions } from "./processingPipelineService.js";
@@ -252,7 +253,8 @@ export async function recognizeFormulaFragments({ image, layout, candidates, mod
     const configError = timewebConfigurationError(options);
     if (configError) throw formulaError("configuration", configError);
     const client = new OpenAI({ baseURL: options.baseURL, apiKey: options.apiKey,
-      timeout: Math.min(options.timeoutMs, 60000), maxRetries: 0, logLevel: "off" });
+      timeout: Math.min(options.timeoutMs, 60000), maxRetries: 0, logLevel: "off",
+      fetch: measuredTimewebFetch("timewebFollowup") });
     complete = input => client.chat.completions.create(input);
   }
   const started = Date.now();
@@ -359,8 +361,9 @@ export async function startDocumentFormulas(record, { guest = false, layout, man
     let update;
     try {
       const image = await fs.readFile(await fetchImage(record, guest));
-      update = await collectFormulaResult({ image, layout, candidates, manual, hasSuggested,
-        known: reserved.formula_state.items, recognize });
+      update = await withDocumentProviderRequests(record, { guest }, () =>
+        collectFormulaResult({ image, layout, candidates, manual, hasSuggested,
+          known: reserved.formula_state.items, recognize }));
     } catch { update = { status: "error", diagnostic: { stage: "source", code: "FORMULA_SOURCE_UNAVAILABLE" } }; }
     await execute(`update document_ocr_layouts set formula_state = (formula_state - 'diagnostic') || $3::jsonb
       where id = $1 and formula_state->>'run' = $2`, [reserved.id, run, JSON.stringify(update)]);

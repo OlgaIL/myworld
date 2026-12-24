@@ -99,6 +99,7 @@ function DocumentPage({
   onProcessAnother,
   embedded = false,
   metaActions,
+  providerRequests,
   activeTextTab,
   onTextTabChange,
   onTextVariantReady,
@@ -174,6 +175,7 @@ function DocumentPage({
             documentId={photo.name}
             info={info}
             embedded={embedded}
+            providerRequests={providerRequests}
             textOverride={textOverride}
             improvementRequest={improvementRequest}
             copiedMap={copiedMap}

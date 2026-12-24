@@ -8,6 +8,7 @@ import { findUserById } from "../repositories/usersRepository.js";
 import { updatePhotoProcessingResult } from "../repositories/photosRepository.js";
 import { enrichWithPipeline, getProcessingPipelineForUser } from "./processingPipelineService.js";
 import { getProcessingGuardError } from "../utils/photos.js";
+import { withDocumentProviderRequests } from "./documentProviderRequests.js";
 
 export function canRunAiForGuestClaim(user, document, pipeline, guard = getProcessingGuardError) {
   if (!document || document.status !== "processed" || String(document.ocr_text || "").trim().length < 10) return false;
@@ -32,7 +33,10 @@ async function enrichPendingClaims(sessionId, userId, { enrich, guard, pipelineF
       continue;
     }
     let ai;
-    try { ai = await enrich(photo.ocr_text, pipeline, { trigger: "claim" }); }
+    try {
+      ai = await withDocumentProviderRequests(photo, {}, () =>
+        enrich(photo.ocr_text, pipeline, { trigger: "claim" }));
+    }
     catch { ai = { error: "CLAIM_ENRICHMENT_FAILED" }; }
     // The network call is outside this short transaction. Both account and
     // guest-session locks remain held, including after socket disconnection.

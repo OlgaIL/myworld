@@ -30,6 +30,7 @@ import { detectVerifiedSkewedTable, enrichWithVerifiedOcrLayout, recognizeAndCac
 import { readFormulaState, startDocumentFormulas } from "../services/documentFormulaService.js";
 import { codeOnlyProcessingResult, reviewDocumentCodes } from "../services/documentCodeService.js";
 import { reviewDocumentLinks } from "../services/documentLinkService.js";
+import { measureDocumentProviderRequests, withDocumentProviderRequests } from "../services/documentProviderRequests.js";
 import { createRequestTimer } from "../utils/performanceLog.js";
 import { getProcessingServiceGuardError } from "../utils/photos.js";
 import { buildRecognizedResult, canRetryStoredEnrichment, shortNumericResult } from "../services/partialProcessingService.js";
@@ -474,7 +475,8 @@ router.post("/api/guest/documents/:id/retry-processing", async (req, res) => {
     await updateGuestDocumentStatus(guestDocument.id, "processing", null);
     processingDocumentId = guestDocument.id;
     const text = guestDocument.ocr_text || "";
-    const aiResult = await enrichGuestDocumentWithAi({ text, timer, trigger: "retry", document: guestDocument });
+    const aiResult = await withDocumentProviderRequests(guestDocument, { guest: true }, () =>
+      enrichGuestDocumentWithAi({ text, timer, trigger: "retry", document: guestDocument }));
 
     if (aiResult.error) {
       await updateGuestDocumentProcessingResult(
@@ -574,6 +576,7 @@ router.post("/api/guest/upload", (req, res) => {
   upload.single("photo")(req, res, async function (err) {
     if (req.guestUploadPreparation) await req.guestUploadPreparation.catch(() => {});
     let documentPersisted = false;
+    let measurement;
     try {
     if (err) {
       timer.log("multer_error", {
@@ -665,6 +668,7 @@ router.post("/api/guest/upload", (req, res) => {
         documentId: guestDocument.id,
         replacedDocumentId: replacementDocument?.id || null
       });
+      measurement = measureDocumentProviderRequests(guestDocument, { initial: true, guest: true });
 
       if (canProcessImageWithPipeline(pipeline)) {
         timer.log("image_ai_started", {
@@ -673,6 +677,7 @@ router.post("/api/guest/upload", (req, res) => {
         });
 
         let aiResult = await processImageWithPipeline(guestDocument.storage_path, pipeline);
+        await measurement.flush();
 
         timer.log("image_ai_finished", {
           pipeline: pipeline.pipeline,
@@ -768,7 +773,7 @@ router.post("/api/guest/upload", (req, res) => {
         model: pipeline.ocrModel || null
       });
 
-      const ocrResult = await recognizeAndCacheOcr(guestDocument, pipeline, { guest: true });
+      const ocrResult = await measurement.run(() => recognizeAndCacheOcr(guestDocument, pipeline, { guest: true }));
 
       timer.log("ocr_finished", {
         pipeline: pipeline.pipeline,
@@ -776,6 +781,7 @@ router.post("/api/guest/upload", (req, res) => {
       });
 
       if (ocrResult.error) {
+        await measurement.flush();
         const updatedDocument = await updateGuestDocumentStatus(guestDocument.id, "error", ocrResult.error);
         timer.log("response_error", {
           status: "error",
@@ -794,14 +800,15 @@ router.post("/api/guest/upload", (req, res) => {
       const text = ocrResult.text || "";
       const sourceImage = { path: guestDocument.storage_path, mimeType: guestDocument.mime_type };
       const ruledTable = await detectVerifiedSkewedTable(sourceImage.path, ocrResult.layout);
-      const [codeReview, documentLinks] = await Promise.all([
+      const [codeReview, documentLinks] = await measurement.run(() => Promise.all([
         ruledTable ? null : reviewDocumentCodes(ocrResult.layout, sourceImage), reviewDocumentLinks(ocrResult.layout, sourceImage)
-      ]);
+      ]));
 
       const formulas = !ruledTable && !codeReview?.codeOnly && ocrResult.layout && await startDocumentFormulas(guestDocument, { guest: true, layout: ocrResult.layout })
         .catch(() => { console.error("FORMULA_START_FAILED"); return null; });
       const numericResult = shortNumericResult(text);
       if (text.trim().length < 10 && !ruledTable && !numericResult && !codeReview && !formulas && !documentLinks) {
+        await measurement.flush();
         const updatedDocument = await updateGuestDocumentProcessingResult(guestDocument.id, {
           status: "no_text",
           ocrText: text,
@@ -816,10 +823,11 @@ router.post("/api/guest/upload", (req, res) => {
         return res.status(200).json(await buildGuestStateForSession(guestSession, req));
       }
 
-      const aiResult = codeReview?.codeOnly ? codeOnlyProcessingResult(text, codeReview) : numericResult || await enrichGuestDocumentWithAi({
-        text,
-        timer, layout: ocrResult.layout || null, document: guestDocument
-      });
+      const aiResult = codeReview?.codeOnly ? codeOnlyProcessingResult(text, codeReview) : numericResult
+        || await measurement.run(() => enrichGuestDocumentWithAi({
+          text, timer, layout: ocrResult.layout || null, document: guestDocument
+        }));
+      await measurement.flush();
 
       if (aiResult.error) {
         await updateGuestDocumentProcessingResult(
@@ -880,6 +888,7 @@ router.post("/api/guest/upload", (req, res) => {
 
       return res.status(200).json(await buildGuestStateForSession(consumedSession, req));
     } catch (error) {
+      await measurement?.flush();
       const filePath = req.file ? path.join(guestUploadsDir, req.file.filename) : null;
 
       if (!documentPersisted && filePath && fs.existsSync(filePath)) {

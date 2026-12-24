@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import OpenAI from "openai";
+import { measuredTimewebFetch } from "./documentProviderRequests.js";
 import sharp from "sharp";
 import { managedFile } from "./guestStorageFiles.js";
 import { getDocumentTableOptions } from "../config/documentTables.js";
@@ -404,7 +405,7 @@ export async function extractDocumentTables(photo, { config = getDocumentTableOp
     const captionInstruction = expectedCaptions.length
       ? `На фото найдены заголовки таблиц: ${expectedCaptions.join(", ")}. Извлеки все эти таблицы.\n` : "";
     const modelClient = client || new OpenAI({ apiKey: config.apiKey, baseURL: config.baseURL,
-      timeout: timeoutMs, maxRetries: 0, logLevel: "off" });
+      timeout: timeoutMs, maxRetries: 0, logLevel: "off", fetch: measuredTimewebFetch("timewebFollowup") });
     const requestTables = async (map, url, text, isolated = false, inventory = false) => {
       if (controller.signal.aborted) throw new Error("TABLE_TIMEOUT");
       modelStartedAt ||= new Date();

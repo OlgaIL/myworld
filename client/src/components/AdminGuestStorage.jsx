@@ -61,8 +61,8 @@ export default function AdminGuestStorage({ hours }) {
     const timer = window.setInterval(loader.refresh, 60000);
     return () => { loader.dispose(); window.clearInterval(timer); };
   }, [hours]);
-  return <div className="admin-guest-storage" role="region" aria-label="Гости и очистка">
-    <h3 className="admin-llm-summary__subtitle">Гости и очистка</h3>
+  return <section className="admin-report-card admin-report-card--wide admin-guest-storage" aria-labelledby="admin-guest-storage">
+    <h3 id="admin-guest-storage">Гости и очистка</h3>
     <GuestStorageContent data={state.hours === hours ? state.data : null} error={state.hours === hours && state.error} />
-  </div>;
+  </section>;
 }

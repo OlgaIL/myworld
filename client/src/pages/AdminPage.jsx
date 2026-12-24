@@ -34,6 +34,19 @@ import "./AdminPage.css";
 
 const METRIKA_COUNTER_ID = import.meta.env.VITE_YANDEX_METRIKA_ID || "109386353";
 const LLM_AUDIENCE_LABELS = { guest: "Гости", free: "Бесплатные", paid: "Платные" };
+const requestAverageFormat = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
+
+function DocumentProviderRequestAverages({ summary, loading, error }) {
+  return <section className="admin-report-card" aria-labelledby="admin-document-averages">
+    <h3 id="admin-document-averages">В среднем на документ</h3>
+    {error ? <p className="admin-error">Средние временно недоступны.</p>
+      : loading ? <p className="admin-muted">Загрузка...</p> : summary?.documents ? <div className="admin-llm-summary__metrics">
+      <span>Google OCR <strong>{requestAverageFormat.format(summary.googleOcr)}</strong></span>
+      <span>Timeweb <strong>{requestAverageFormat.format(summary.timeweb)}</strong></span>
+      <span>Документов в выборке <strong>{requestAverageFormat.format(summary.documents)}</strong></span>
+    </div> : <p className="admin-muted">За этот период данных пока нет.</p>}
+  </section>;
+}
 const LLM_PROVIDER_LABELS = { yandex: "Яндекс", openai: "OpenAI", timeweb: "Timeweb" };
 const LLM_TRIGGER_LABELS = { upload: "загрузка", retry: "повтор", claim: "перенос", tables: "таблицы" };
 
@@ -995,31 +1008,37 @@ function AdminDashboard({ onLogout }) {
                     </select>
                   </label>
                 </div>
-                <h3 className="admin-llm-summary__subtitle">Вызовы LLM</h3>
-                {llmSummaryError ? <p className="admin-error">Статистика LLM временно недоступна.</p> :
-                  !llmSummary ? <p className="admin-muted">Загрузка...</p> : (
-                    <>
-                      <div className="admin-llm-summary__metrics">
-                        <span>Вызовы <strong>{llmSummary.totals.attempts}</strong></span>
-                        <span title="Входит в общее число вызовов LLM; учитываются успешные и неудачные попытки обработки таблиц">Таблицы <strong>{llmSummary.groups.reduce((count, group) => count + (group.trigger === "tables" ? group.attempts : 0), 0)}</strong></span>
-                        <span>Успешно <strong>{llmSummary.totals.successes}</strong></span>
-                        <span>Таймауты <strong>{llmSummary.totals.timeouts}</strong></span>
-                        <span>Другие ошибки <strong>{llmSummary.totals.otherErrors}</strong></span>
-                        <span>Успех <strong>{llmSummary.totals.successPercent === null ? "—" : `${llmSummary.totals.successPercent}%`}</strong></span>
-                      </div>
-                      {llmSummary.groups.length > 0 && (
-                        <div className="admin-llm-summary__details">
-                          {llmSummary.groups.map((group) => (
-                            <p key={`${group.audience}-${group.provider}-${group.trigger}`}>
-                              {LLM_AUDIENCE_LABELS[group.audience] || group.audience} · {LLM_PROVIDER_LABELS[group.provider] || group.provider} · {LLM_TRIGGER_LABELS[group.trigger] || group.trigger}: попыток {group.attempts}, успешно {group.successes}, таймаутов {group.timeouts}, других ошибок {group.otherErrors}, среднее {group.averageDurationMs} мс
-                            </p>
-                          ))}
+                <div className="admin-report-grid">
+                  <section className="admin-report-card" aria-labelledby="admin-llm-attempts">
+                    <h3 id="admin-llm-attempts">Вызовы LLM</h3>
+                    {llmSummaryError ? <p className="admin-error">Статистика LLM временно недоступна.</p> :
+                      !llmSummary ? <p className="admin-muted">Загрузка...</p> : (
+                      <>
+                        <div className="admin-llm-summary__metrics">
+                          <span>Вызовы <strong>{llmSummary.totals.attempts}</strong></span>
+                          <span>Из них для таблиц <strong>{llmSummary.groups.reduce((count, group) => count + (group.trigger === "tables" ? group.attempts : 0), 0)}</strong></span>
+                          <span>Успешно <strong>{llmSummary.totals.successes}</strong></span>
+                          <span>Таймауты <strong>{llmSummary.totals.timeouts}</strong></span>
+                          <span>Другие ошибки <strong>{llmSummary.totals.otherErrors}</strong></span>
+                          <span>Успех <strong>{llmSummary.totals.successPercent === null ? "—" : `${llmSummary.totals.successPercent}%`}</strong></span>
                         </div>
-                      )}
-                    </>
-                  )}
-                <AdminTableStatistics hours={llmHours} />
-                <AdminGuestStorage hours={llmHours} />
+                        {llmSummary.groups.length > 0 && (
+                          <div className="admin-llm-summary__details">
+                            {llmSummary.groups.map((group) => (
+                              <p key={`${group.audience}-${group.provider}-${group.trigger}`}>
+                                {LLM_AUDIENCE_LABELS[group.audience] || group.audience} · {LLM_PROVIDER_LABELS[group.provider] || group.provider} · {LLM_TRIGGER_LABELS[group.trigger] || group.trigger}: попыток {group.attempts}, успешно {group.successes}, таймаутов {group.timeouts}, других ошибок {group.otherErrors}, среднее {group.averageDurationMs} мс
+                              </p>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </section>
+                  <DocumentProviderRequestAverages summary={llmSummary?.documentProviderRequests}
+                    loading={!llmSummary} error={llmSummaryError} />
+                  <AdminTableStatistics hours={llmHours} />
+                  <AdminGuestStorage hours={llmHours} />
+                </div>
               </section>
               <AdminSettingsPanel settings={settings} />
             </>

@@ -6,6 +6,7 @@ import {
   mergeDocuments, appendArchiveDocuments, reorderDocument, extractDocumentPage, splitDocument
 } from "../services/documentService.js";
 import { deleteDocumentsForUser } from "../services/documentDeletionService.js";
+import { ADMIN_ENABLED, ADMIN_LOGIN, ADMIN_PASSWORD, DOCUMENT_PROVIDER_REQUESTS_ADMIN_USER_ID } from "../config/env.js";
 
 const router = Router();
 router.use(["/api/documents", "/api/document-location", "/api/document-operations"], (req, res, next) => {
@@ -29,7 +30,10 @@ function write(method, path, action) {
   router[method](path, requireAuthenticatedUser, withAccountOperation(handle(action), { exclusive: true }));
 }
 read("/api/documents", async req => ({ documents: await listDocuments(req.user.id) }));
-read("/api/documents/:id", req => getDocument(req.user.id, req.params.id));
+read("/api/documents/:id", req => getDocument(req.user.id, req.params.id, {
+  includeProviderRequests: Boolean(ADMIN_ENABLED && ADMIN_LOGIN && ADMIN_PASSWORD
+    && req.session?.adminAuthenticated && String(req.user.id) === DOCUMENT_PROVIDER_REQUESTS_ADMIN_USER_ID)
+}));
 read("/api/document-location/:name", req => getPageLocation(req.user.id, req.params.name));
 read("/api/document-operations/:id", async req => {
   const result = await getDocumentOperation(req.user.id, req.params.id);

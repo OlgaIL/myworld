@@ -231,6 +231,10 @@ test("tables route: free failed attempt preserves trial, used trial locks, packa
           assert.equal((await post()).status, 409);
         }
         assert.equal(providerCalls, before + 2);
+        const usage = await schemaDb.query(`select google_ocr, timeweb_formatting, timeweb_followup
+          from document_provider_requests r join photos p on p.provider_requests_id = r.source_id
+          where p.id = $1`, [fresh.id]);
+        assert.deepEqual(usage.rows, [{ google_ocr: 0, timeweb_formatting: 0, timeweb_followup: 2 }]);
       }
       // Three successful documents share one trial counter. A saved result is
       // free to reopen, and adding a gift unlocks the next automatic attempt.

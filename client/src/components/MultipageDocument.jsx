@@ -17,13 +17,14 @@ import { documentUploadView } from "../utils/documentUploadProgress";
 import { processingBalance, processSavedPhotosInOrder } from "../utils/processingBudget";
 import { DocumentUploadProgress, PendingDocumentPage } from "./DocumentUploadProgress";
 import DocumentScreenStyles from "./DocumentScreenStyles";
+import DocumentProviderRequests from "./DocumentProviderRequests";
 
 const pageCount=n=>`${n} ${n%100>=11&&n%100<=14?"страниц":n%10===1?"страница":[2,3,4].includes(n%10)?"страницы":"страниц"}`;
 export function CopyAllButton({disabled,label="Скопировать всё",copied=false,onClick}) {
   return <button className="multipage-preview__copy-all multipage-preview__layered" disabled={disabled} onClick={onClick}>
     <svg viewBox="0 0 24 24" aria-hidden="true">{copied?<path d="M5 12l4 4L19 6"/>:<><rect x="9" y="9" width="10" height="10" rx="2" /><path d="M7 15H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v1" /></>}</svg><span className="multipage-preview__copy-label"><span aria-hidden="true" className="multipage-preview__copy-label-space">{label}</span><span aria-live="polite">{copied?"Скопировано":label}</span></span></button>;
 }
-function GroupPage({page,user,embedded,onOpenImage,onBack,reload,onReport,tab,onTab,initialTab,autoRestoreTables,autoTablePending,onReplace,metaActions,processingMessage,sideFooter,blocked=false}) {
+function GroupPage({page,user,embedded,onOpenImage,onBack,reload,onReport,tab,onTab,initialTab,autoRestoreTables,autoTablePending,onReplace,metaActions,processingMessage,sideFooter,providerRequests,blocked=false}) {
   const {copiedMap,copyText}=useCopyFeedback();
   const improvement=useImprovementRequest(page.filename,true);
   const [requestOpen,setRequestOpen]=useState(false),[activity,setActivity]=useState(null),[error,setError]=useState("");
@@ -47,6 +48,7 @@ function GroupPage({page,user,embedded,onOpenImage,onBack,reload,onReport,tab,on
     <div className="multipage-preview__actions">{waitingForCredits?<Link className="processing-package-button" to="/packages">Пополнить пакет</Link>:(page.status==="error"||saved)&&<button className="document-improvement__button" disabled={working||blocked||user.processingAllowed===false} onClick={retryPageProcessing}>{working?"Обрабатываем…":saved?"Обработать фото":"Повторить обработку"}</button>}
       {["error","no_text"].includes(page.status)&&<button className="document-page__back" disabled={working||blocked} onClick={()=>onReplace(page)}>Заменить фото</button>}</div></section>:undefined;
   return <><DocumentPage photo={{...page,name:page.filename,url:page.url||getPhotoUrl(page.filename)}} info={info} embedded={embedded} metaActions={metaActions} sideFooter={sideFooter}
+    providerRequests={providerRequests}
     previewPhase={previewPhase}
     onBack={onBack} onOpenImage={onOpenImage} copiedMap={copiedMap} onCopy={copyText} isAuthenticated
     packageRemaining={Number(user.packageRemaining||0)} giftRemaining={Number(user.giftRemaining||0)} tableTrialAvailable={Boolean(user.tableTrialAvailable)} tableTrialRemaining={user.tableTrialRemaining}
@@ -209,12 +211,15 @@ export default function MultipageDocument({name,user,onBack,onOpenImage,reloadPh
   const appendButton=<span className="document-upload-disabled" title={blockedHint||undefined}><button className="document-page__back multipage-preview__layered" disabled={blocked||!doc.availableActions.append} aria-describedby={blockedHint?"document-upload-blocked":undefined} onClick={()=>open("append")}>+ Добавить страницы</button></span>;
   const fab=<button className="fab-upload" disabled={blocked||!doc.availableActions.append} aria-label="Добавить страницы" aria-describedby={blockedHint?"document-upload-blocked":undefined} title={blockedHint||"Добавить страницы"} onClick={()=>open("append")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>;
   const useFallback=singleLayout&&!uploadView.visible&&pages[0].status!=="uploaded"&&!name.startsWith("d-")&&fallback&&!processingMessage(pages[0]);
-  const content=singleLayout?(useFallback?cloneElement(fallback,{metaActions:appendButton}):<GroupPage page={pages[0]} user={user} blocked={blocked} embedded={false} onBack={onBack} onOpenImage={onOpenImage} reload={reload}
+  const content=singleLayout?(useFallback?cloneElement(fallback,{metaActions:appendButton,providerRequests:data.providerRequests}):<GroupPage page={pages[0]} user={user} blocked={blocked} embedded={false} onBack={onBack} onOpenImage={onOpenImage} reload={reload} providerRequests={data.providerRequests}
     onReport={onReport} onTab={onTab} tab={tabs[pages[0].filename]} initialTab={initialTextTab} autoRestoreTables={autoRestoreTables} autoTablePending={upload.autoTables?.pending.has(pages[0].filename)} metaActions={appendButton} onReplace={page=>open("replace",{page})} processingMessage={processingMessage(pages[0])}/>):
     <main className="document-page"><button className="document-page__back" onClick={onBack}>Назад к списку</button>
       <div className="document-page__meta multipage-preview__meta"><div className="document-page__meta-details"><p className="gallery__date">{new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"short",year:"numeric"}).format(new Date(doc.archiveAt))}</p>
         <p className={`gallery__status-badge ${uploadView.active?"gallery__status-badge--processing":status.badgeClassName}`}>{uploadView.active?"Загружается":processed===rows.length?status.label:pages.some(p=>p.status==="processing")?status.label:"Готово частично"}</p><span className="multipage-preview__page-count">{pageCount(rows.length)}</span></div><div className="document-page__meta-actions">{appendButton}</div></div>
-      <section className="document-page__content multipage-preview__heading"><div className="multipage-preview__title-row"><h2>{displayTitle({...doc,status:pages[0]?.status},"Название загружается…")}</h2><CopyAllButton disabled={blocked||!pages.length} copied={Boolean(copyAllMap.all)} onClick={openCopy} label={missing?"Скопировать доступный текст":"Скопировать всё"}/></div><p className="document-page__summary">{doc.summary}</p></section>
+      <section className="document-page__content multipage-preview__heading"><div className="multipage-preview__title-row"><h2>{displayTitle({...doc,status:pages[0]?.status},"Название загружается…")}</h2><CopyAllButton disabled={blocked||!pages.length} copied={Boolean(copyAllMap.all)} onClick={openCopy} label={missing?"Скопировать доступный текст":"Скопировать всё"}/></div>
+        <DocumentProviderRequests requests={data.providerRequests} />
+        <p className="document-page__summary">{doc.summary}</p>
+      </section>
       {pages.length>1&&<div className="multipage-preview__actions"><button className="document-page__back" disabled={blocked} onClick={()=>{setDraft([...pages]);open("order");}}>Изменить порядок страниц</button><button className="document-page__back" disabled={blocked} onClick={()=>open("split")}>Разделить на документы</button></div>}
       <DocumentUploadProgress view={{...uploadView,reason:blockedHint}}/>
       {loadError&&<p role="alert" className="document-improvement__error">Не удалось обновить статусы. {loadError}</p>}

@@ -3,11 +3,13 @@ import axios from "axios";
 
 import vision from '@google-cloud/vision';
 import { hasDetachedLeadingNumbers, repairDetachedLeadingNumbers } from "../utils/googleOcrLayout.js";
+import { countGoogleOcrRequest } from "./documentProviderRequests.js";
 
 let googleClient;
 
 export async function readGoogleOcrImage(image, timeout = 30000) {
   googleClient ||= new vision.ImageAnnotatorClient();
+  countGoogleOcrRequest();
   const [result] = await googleClient.textDetection(Buffer.isBuffer(image) ? { image: { content: image } } : image,
     { timeout, retry: null });
   return result;

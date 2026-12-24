@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import OpenAI from "openai";
+import { measuredTimewebFetch } from "./documentProviderRequests.js";
 import sharp from "sharp";
 import { getTimewebOptions } from "./processingPipelineService.js";
 import { timewebConfigurationError } from "../config/timeweb.js";
@@ -16,7 +17,7 @@ const modelLimit = 4;
 
 async function requestReadback({ evidence, image }, config) {
   const api = new OpenAI({ apiKey: config.apiKey, baseURL: config.baseURL, logLevel: "off",
-    timeout: Math.min(config.timeoutMs, 10000), maxRetries: 0 });
+    timeout: Math.min(config.timeoutMs, 10000), maxRetries: 0, fetch: measuredTimewebFetch("timewebFollowup") });
   const content = [{ type: "text", text: JSON.stringify(evidence) }];
   if (image) content.push({ type: "image_url", image_url: { detail: "high",
     url: `data:image/png;base64,${image.toString("base64")}` } });

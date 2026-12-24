@@ -36,6 +36,7 @@ import { codeOnlyProcessingResult, reviewDocumentCodes } from "../services/docum
 import { reviewDocumentLinks } from "../services/documentLinkService.js";
 import { tableFailurePolicy } from "../utils/tableFailurePolicy.js";
 import { findUserById, mapUserForSession } from "../repositories/usersRepository.js";
+import { measureDocumentProviderRequests, withDocumentProviderRequests } from "../services/documentProviderRequests.js";
 
 const router = Router();
 
@@ -304,7 +305,7 @@ router.post("/api/photos/:id/tables", requireAuthenticatedUser, withAccountOpera
     if (!attempt) return res.status(409).json({ error: "TABLE_ATTEMPT_LIMIT", info: mapPhotoInfo(current) });
     const started = Date.now();
     let result;
-    try { result = await extractDocumentTables(current); }
+    try { result = await withDocumentProviderRequests(current, {}, () => extractDocumentTables(current)); }
     catch { result = { status: "error", code: "TABLE_PROCESSING_FAILED" }; }
     if (result.modelStartedAt) {
       try {
@@ -452,8 +453,9 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
     });
   }
 
+  const retryStoredEnrichment = canRetryStoredEnrichment(photo);
+  const measurement = measureDocumentProviderRequests(photo, { initial: !retryStoredEnrichment });
   try {
-    const retryStoredEnrichment = canRetryStoredEnrichment(photo);
     await updatePhotoStatus(photo.id, "processing", null);
     const imagePath = photo.storage_path;
 
@@ -466,6 +468,7 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
       let aiResult = await processImageWithPipeline(imagePath, pipeline, {
         trigger: retryStoredEnrichment ? "retry" : "upload"
       });
+      await measurement.flush();
 
       timer.log("image_ai_finished", {
         pipeline: pipeline.pipeline,
@@ -569,7 +572,8 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
         model: pipeline.ocrModel || null
       });
 
-      const ocrResult = await recognizeAndCacheOcr({ ...photo, storage_path: imagePath }, pipeline);
+      const ocrResult = await measurement.run(() =>
+        recognizeAndCacheOcr({ ...photo, storage_path: imagePath }, pipeline));
 
       timer.log("ocr_finished", {
         pipeline: pipeline.pipeline,
@@ -577,6 +581,7 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
       });
 
       if (ocrResult.error) {
+        await measurement.flush();
         console.error("OCR ERROR:", ocrResult.error);
         await updatePhotoStatus(photo.id, "error", ocrResult.error);
         timer.log("response_ocr_error", {
@@ -595,14 +600,15 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
 
     const sourceImage = { path: imagePath, mimeType: photo.mime_type };
     const ruledTable = await detectVerifiedSkewedTable(imagePath, ocrLayout);
-    const [codeReview, documentLinks] = await Promise.all([
+    const [codeReview, documentLinks] = await measurement.run(() => Promise.all([
       ruledTable ? null : photo.code_review || reviewDocumentCodes(ocrLayout, sourceImage),
       photo.document_links || reviewDocumentLinks(ocrLayout, sourceImage)
-    ]);
+    ]));
     const formulas = !ruledTable && !codeReview?.codeOnly && ocrLayout && await startDocumentFormulas({ ...photo, storage_path: imagePath }, { layout: ocrLayout })
       .catch(() => { console.error("FORMULA_START_FAILED"); return null; });
     const numericResult = shortNumericResult(text);
     if (text.trim().length < 10 && !ruledTable && !numericResult && !codeReview && !formulas && !documentLinks) {
+      await measurement.flush();
       await updatePhotoProcessingResult(photo.id, {
         status: "no_text",
         ocrText: text,
@@ -623,10 +629,11 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
       textLength: text.trim().length
     });
 
-    const aiResult = codeReview?.codeOnly ? codeOnlyProcessingResult(text, codeReview) : numericResult || await enrichWithVerifiedOcrLayout(text, pipeline, {
-      trigger: retryStoredEnrichment ? "retry" : "upload", layout: ocrLayout,
-      sourceImage
-    });
+    const aiResult = codeReview?.codeOnly ? codeOnlyProcessingResult(text, codeReview) : numericResult
+      || await measurement.run(() => enrichWithVerifiedOcrLayout(text, pipeline, {
+        trigger: retryStoredEnrichment ? "retry" : "upload", layout: ocrLayout, sourceImage
+      }));
+    await measurement.flush();
 
     timer.log("ai_finished", {
       pipeline: pipeline.pipeline,
@@ -704,6 +711,7 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
       notes: updatedPhoto.ai_notes || ""
     });
   } catch (err) {
+    await measurement.flush();
     console.error("PROCESS ERROR:", err);
 
     let errorMessage = "Processing failed";

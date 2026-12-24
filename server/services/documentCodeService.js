@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import OpenAI from "openai";
+import { measuredTimewebFetch } from "./documentProviderRequests.js";
 import sharp from "sharp";
 import { getTimewebOptions } from "./processingPipelineService.js";
 import { timewebConfigurationError } from "../config/timeweb.js";
@@ -135,7 +136,7 @@ async function transcribe(request, { config = getTimewebOptions(), client } = {}
   const error = timewebConfigurationError(config);
   if (error) throw new Error(error);
   const api = client || new OpenAI({ apiKey: config.apiKey, baseURL: config.baseURL,
-    maxRetries: 0, timeout: config.timeoutMs, logLevel: "off" });
+    maxRetries: 0, timeout: config.timeoutMs, logLevel: "off", fetch: measuredTimewebFetch("timewebFollowup") });
   const content = [{ type: "text", text: JSON.stringify(request.evidence) }];
   if (request.image) {
     content.push({ type: "image_url", image_url: { detail: "high",

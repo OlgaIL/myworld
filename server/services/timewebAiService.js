@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { measuredTimewebFetch } from "./documentProviderRequests.js";
 import { timewebConfigurationError } from "../config/timeweb.js";
 import { AI_CATEGORIES, AI_SECTIONS, AI_TEXT_QUALITY_VALUES } from "./aiPrompt.js";
 import { parseAIResponse, errorResult, formattedContentToText } from "./aiService.js";
@@ -190,7 +191,7 @@ export async function processTimeweb(text, {
   try {
     const client = new OpenAI({ apiKey: timeweb.apiKey, baseURL: timeweb.baseURL,
       timeout: timeweb.timeoutMs, maxRetries: 0, logLevel: "off",
-      fetch: async (...args) => {
+      fetch: measuredTimewebFetch("timewebFormatting", async (...args) => {
         try { return await fetchImplementation(...args); }
         catch (error) {
           const candidates = [error?.code, error?.cause?.code,
@@ -198,7 +199,7 @@ export async function processTimeweb(text, {
           transportCode = candidates.find((code) => SAFE_TRANSPORT_CODES.has(code));
           throw error;
         }
-      } });
+      }) });
     const response = await client.chat.completions.create({
       model: timeweb.model, temperature: worksheet || equation ? 0 : 0.3, max_tokens: timeweb.maxTokens,
       response_format: { type: "json_object" },

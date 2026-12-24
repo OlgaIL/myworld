@@ -88,6 +88,7 @@ export const ADMIN_ENABLED = process.env.ADMIN_ENABLED === "true";
 export const ADMIN_LOGIN = process.env.ADMIN_LOGIN || "";
 export const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 export const ADMIN_PROTECTED_USER_IDS = process.env.ADMIN_PROTECTED_USER_IDS || "";
+export const DOCUMENT_PROVIDER_REQUESTS_ADMIN_USER_ID = (process.env.DOCUMENT_PROVIDER_REQUESTS_ADMIN_USER_ID || "").trim();
 export const YOOKASSA_ENABLED = process.env.YOOKASSA_ENABLED === "true";
 export const YOOKASSA_RETURN_URL = process.env.YOOKASSA_RETURN_URL || `${CLIENT_URL || ""}/account`;
 export const YOOKASSA_MOCK_SUCCESS = process.env.YOOKASSA_MOCK_SUCCESS === "true";

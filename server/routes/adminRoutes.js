@@ -69,6 +69,7 @@ import { findUserForAdmin, updateUserProductAccess } from "../repositories/users
 import { getProcessingPipelineForUser, getTimewebSettings } from "../services/processingPipelineService.js";
 import { getMetrikaVisitsByClientIds } from "../services/metrikaService.js";
 import { getLlmAttemptSummary, LLM_SUMMARY_HOURS } from "../services/llmAttemptSummaryService.js";
+import { getDocumentProviderRequestAverages } from "../services/documentProviderRequests.js";
 import { getTableAttemptSummary } from "../services/tableAttemptService.js";
 import { getGuestStorageSummary } from "../services/guestStatisticsService.js";
 import { countPaidActiveUsers, getPresenceSnapshot } from "../services/presenceService.js";
@@ -426,7 +427,11 @@ router.get("/admin-api/llm-attempts", requireAdmin, async (req, res) => {
   if (!LLM_SUMMARY_HOURS.has(hours)) {
     return res.status(400).json({ error: "INVALID_PERIOD" });
   }
-  return res.json(await getLlmAttemptSummary(hours));
+  res.setHeader("Cache-Control", "private, no-store");
+  const [summary, documentProviderRequests] = await Promise.all([
+    getLlmAttemptSummary(hours), getDocumentProviderRequestAverages(hours)
+  ]);
+  return res.json({ ...summary, documentProviderRequests });
 });
 
 router.get("/admin-api/table-attempts", requireAdmin, async (req, res) => {
