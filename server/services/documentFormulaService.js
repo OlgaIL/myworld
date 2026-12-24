@@ -154,6 +154,7 @@ export function parseFormulaResponse(raw, candidates, sourceText, rejected = [])
     const inSource = matches + crossLineMatches === 1;
     return [{ id, type, text: type === "chemistry" ? chemicalClipboard(text, hasLatex ? latex : "") : toFormulaText(text, type),
       ...(type !== "excel" && hasLatex ? { latex } : {}), uncertain,
+      ...(type === "excel" && candidate.condition ? { condition: candidate.condition } : {}),
       anchor: inSource && !candidate.partial ? candidate.ocr : null }];
   });
   if (!items.length && rejected.length) throw invalid({ rejected });
@@ -273,16 +274,20 @@ export async function recognizeFormulaFragments({ image, layout, candidates, mod
   const processedIds = new Set([...formulas, ...rejected].map(item => item.id));
   const omittedChemistryIds = candidates.filter(item => item.type === "chemistry"
     && item.confidence === "clear" && !processedIds.has(item.id)).map(item => item.id);
+  const omittedExcelIds = candidates.filter(item => item.type === "excel" && item.condition
+    && !processedIds.has(item.id)).map(item => item.id);
   return { formulas, input: includeImage ? "text_image" : "text", modelMs: Date.now() - started,
-    ...(rejected.length || omittedChemistryIds.length ? { diagnostic: {
+    ...(rejected.length || omittedChemistryIds.length || omittedExcelIds.length ? { diagnostic: {
       stage: "validation", code: "FORMULA_PARTIAL_RESPONSE", rejected,
-      ...(omittedChemistryIds.length ? { omittedChemistryIds } : {})
+      ...(omittedChemistryIds.length ? { omittedChemistryIds } : {}),
+      ...(omittedExcelIds.length ? { omittedExcelIds } : {})
     } } : {}) };
 }
 
 export async function collectFormulaResult({ image, layout, candidates, manual, hasSuggested, known = [],
   recognize = recognizeFormulaFragments }) {
   try {
+    known = knownForExcelRows(known, candidates);
     const pending = candidates.filter(item => !known.some(previous => previous.id === item.id && !previous.uncertain));
     const { formulas, input, modelMs, diagnostic } = await recognize({ image, layout, candidates: pending, mode: manual ? "image" : "auto" });
     const items = [...known.filter(item => !formulas.some(next => next.id === item.id)), ...formulas]
@@ -292,6 +297,18 @@ export async function collectFormulaResult({ image, layout, candidates, manual, 
   } catch (error) {
     return { status: "error", diagnostic: error?.diagnostic || { stage: "processing", code: "FORMULA_PROCESSING_FAILED" } };
   }
+}
+
+function knownForExcelRows(known, candidates) {
+  const paired = candidates.filter(item => item.type === "excel" && item.condition);
+  if (!paired.length) return known;
+  return known.flatMap(item => {
+    if (item.type !== "excel") return [item];
+    const matches = item.anchor ? paired.filter(row => formulaAnchorKey(row.ocr) === formulaAnchorKey(item.anchor)
+      && (!item.condition || row.condition === item.condition)) : [];
+    if (matches.length === 1) return [{ ...item, id: matches[0].id, condition: matches[0].condition }];
+    return paired.some(row => row.id === item.id) ? [] : [item];
+  });
 }
 
 function ownerContext(record, guest) {
@@ -314,27 +331,31 @@ export async function readFormulaState(record, { guest = false, execute = query 
   const exercises = detected.filter(item => item.exercise);
   const standalone = detected.filter(item => !item.exercise);
   if (!standalone.length && (exercises.length || state.status === "suggested" && !state.items?.length)) return null;
-  if (!exercises.length) return publicFormulaState(state, Date.now(), row.clean_text);
-  const items = (state.items || []).filter(item => {
+  const known = knownForExcelRows(state.items || [], standalone);
+  const missingExcelRows = state.status === "ready" && standalone.some(row => row.type === "excel" && row.condition
+    && !known.some(item => item.id === row.id && item.type === "excel"));
+  const hasSuggested = state.hasSuggested || missingExcelRows;
+  if (!exercises.length) return publicFormulaState({ ...state, items: known, hasSuggested }, Date.now(), row.clean_text);
+  const items = known.filter(item => {
     const sameType = candidate => item.type === candidate.type;
     if (!exercises.some(sameType)) return true;
     if (!item.anchor) return standalone.some(candidate => sameType(candidate) && item.id === candidate.id);
     const anchor = formulaAnchorKey(item.anchor);
     return !exercises.some(candidate => sameType(candidate) && formulaAnchorKey(candidate.ocr) === anchor);
   });
-  return publicFormulaState({ ...state, items }, Date.now(), row.clean_text);
+  return publicFormulaState({ ...state, items, hasSuggested }, Date.now(), row.clean_text);
 }
 
 export async function withDocumentFormulas(record, options) {
   return { ...record, formulas: await readFormulaState(record, options) };
 }
 
-export async function startDocumentFormulas(record, { guest = false, layout, manual = false, execute = query,
+export async function startDocumentFormulas(record, { guest = false, layout, manual = false, excelTableOnly = false, execute = query,
   readLayout = loadVerifiedOcrLayout, recognize = recognizeFormulaFragments } = {}) {
   const { column, table, field, owner } = ownerContext(record, guest);
   layout ||= manual ? await readLayout(record, { guest, runQuery: execute,
     readImage: async () => fs.readFile(await fetchImage(record, guest)) }) : null;
-  const detected = detectFormulas(layout);
+  const detected = detectFormulas(layout).filter(item => !excelTableOnly || item.type === "excel" && item.condition);
   if (!detected.length) return null;
   const hasSuggested = detected.some(item => item.confidence === "suggested");
   const candidates = manual ? detected : detected.filter(item => item.confidence === "clear");
@@ -348,10 +369,17 @@ export async function startDocumentFormulas(record, { guest = false, layout, man
       and l.artifact->>'sourceSha256' = $3
       and ((l.formula_state is null and not $9::boolean) or ($9::boolean and coalesce((l.formula_state->>'attempts')::int, 0) < $10
         and (l.formula_state->>'status' in ('suggested','error') or
-          (l.formula_state->>'status' = 'ready' and l.formula_state->>'hasSuggested' = 'true') or
+          (l.formula_state->>'status' = 'ready' and (l.formula_state->>'hasSuggested' = 'true'
+            or exists (
+              select 1 from jsonb_array_elements($11::jsonb) candidate
+              where not exists (select 1 from jsonb_array_elements(coalesce(l.formula_state->'items', '[]'::jsonb)) item
+                where item->>'condition' = candidate->>'condition' and item->>'anchor' = candidate->>'ocr')
+            ))) or
           (l.formula_state->>'status' = 'processing' and (l.formula_state->>'leaseUntil')::bigint < extract(epoch from now()) * 1000))))
     returning l.id, l.formula_state, d.clean_text`, [record.id, owner, layout.sourceSha256, status, run, hasSuggested,
-    candidates.length ? 1 : 0, leaseSeconds * 1000, manual, attemptLimit]);
+    candidates.length ? 1 : 0, leaseSeconds * 1000, manual, attemptLimit,
+    JSON.stringify(manual ? candidates.filter(item => item.type === "excel" && item.condition)
+      .map(({ condition, ocr }) => ({ condition, ocr })) : [])]);
   if (!rows.length) return readFormulaState(record, { guest, execute });
   const reserved = rows[0];
   if (!candidates.length) return publicFormulaState(reserved.formula_state, Date.now(), reserved.clean_text);

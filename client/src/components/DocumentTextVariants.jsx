@@ -267,7 +267,10 @@ function FormattedContent({ content, highlightedText, formulasByText }) {
                   <tbody>{block.rows.map((row, rowIndex) => (
                     <tr key={rowIndex}>{row.map((cell, cellIndex) => (
                       <td key={cellIndex}
-                        className={block.unverifiedCells?.some(cell=>cell.row===rowIndex&&cell.col===cellIndex)?"document-page__cell-review":undefined}
+                        className={[
+                          cellIndex === block.excelFormulaColumn && "document-page__excel-formula-cell",
+                          block.unverifiedCells?.some(cell => cell.row === rowIndex && cell.col === cellIndex) && "document-page__cell-review"
+                        ].filter(Boolean).join(" ") || undefined}
                         title={block.unverifiedCells?.find(review=>review.row===rowIndex&&review.col===cellIndex)?.reason
                           || (block.unverifiedCells?.some(cell=>cell.row===rowIndex&&cell.col===cellIndex)?"Сверьте эту ячейку с фото":undefined)}
                       >{renderText(cell)}</td>
@@ -427,7 +430,7 @@ function DocumentTextVariants({
     ? currentTableInfo.tableContent : null;
   const tableDocumentUnavailable = Boolean(enrichmentPending)
     || info?.status !== "processed";
-  const tableReady = !tableDocumentUnavailable && currentTableInfo?.tableStatus === "ready" && Boolean(tableContent?.blocks.length);
+  const storedTableReady = !tableDocumentUnavailable && currentTableInfo?.tableStatus === "ready" && Boolean(tableContent?.blocks.length);
   const tableAttempts = getTableAttemptState(currentTableInfo);
   const [, refreshRetryTime] = useState(0);
   useEffect(() => {
@@ -436,12 +439,16 @@ function DocumentTextVariants({
     const timer = setTimeout(() => refreshRetryTime((value) => value + 1), Math.min(delay + 20, 2147483647));
     return () => clearTimeout(timer);
   }, [currentTableInfo?.tableRetryAfter, tableAttempts.waiting]);
-  const formattedMerge = tableReady
+  const formattedMerge = storedTableReady
     ? mergeFormattedTables(baseFormattedContent, tableContent, {
       corrections: info?.corrections || [], allowOcrFallback: !improvedText.trim()
     })
     : { content: baseFormattedContent, merged: false };
   const formulaMerge = mergeFormattedFormulas(formattedMerge.content, formulaEntries);
+  const reviewedTables = storedTableReady
+    ? mergeFormattedFormulas(tableContent, formulaEntries.filter(item => item.type === "excel"))
+    : formulaMerge.excelTable ? { content: { blocks: [formulaMerge.excelTable] }, rendered: formulaMerge.rendered } : null;
+  const tableReady = !tableDocumentUnavailable && Boolean(reviewedTables);
   const formattedContent = formulaMerge.content;
   const formattedText = getFormattedText(formattedContent);
   const hideFormatted = codeReview?.codeOnly || (!formulaMerge.inserted.size && isRedundantFormattedVariant({
@@ -451,10 +458,10 @@ function DocumentTextVariants({
     enrichmentPending, hasTable: info?.hasTable || currentTableInfo?.hasTable,
     tableStatus: currentTableInfo?.tableStatus, tableContent
   }));
-  const tableLocked = !isAuthenticated || (currentTableInfo?.tableStatus !== "ready"
+  const tableLocked = !isAuthenticated || (!tableReady && currentTableInfo?.tableStatus !== "ready"
     && Number(packageRemaining) + Number(giftRemaining) <= 0
     && !(tableTrialRemaining === undefined ? tableTrialAvailable : tableTrialRemaining > 0));
-  const tablePending = isAuthenticated && (autoTablePending || tablePendingDocumentId === documentId)
+  const tablePending = isAuthenticated && !tableReady && (autoTablePending || tablePendingDocumentId === documentId)
     && currentTableInfo?.tableStatus !== "ready";
   const linkItems = getLinksWithReview(info?.documentLinks?.items, codeReview);
   const hasLinks = Boolean(linkItems?.length);
@@ -462,10 +469,10 @@ function DocumentTextVariants({
     ...(!hideFormatted || hasLinks ? [{ id: "formatted", label: "Оформленный", text: hideFormatted ? textVariant : formattedText,
       formatted: true, linksOnly: hideFormatted, locked: !isAuthenticated && !hideFormatted,
       html: !hideFormatted && formattedContent ? getFormattedHtml(formattedContent) : undefined }] : []),
-    ...(info?.hasTable && ["processed", "recognized"].includes(info?.status) ? [{ id: "tables", label: "Таблицы",
-      text: tableReady ? getFormattedText(tableContent) : "", tables: true, locked: tableLocked,
+    ...((info?.hasTable || tableReady) && ["processed", "recognized"].includes(info?.status) ? [{ id: "tables", label: "Таблицы",
+      text: tableReady ? getFormattedText(reviewedTables.content) : "", tables: true, locked: tableLocked,
       disabled: tableDocumentUnavailable,
-      html: tableReady ? getFormattedHtml(tableContent) : undefined }] : []),
+      html: tableReady ? getFormattedHtml(reviewedTables.content) : undefined }] : []),
     ...(!codeReview?.codeOnly && formulaState && formulaState.status !== "empty" ? [{ id: "formulas", label: "Формулы", formulas: true,
       text: formulaEntries.map(item => item.text).join("\n") }] : []),
     { id: "text", label: "Текст", text: textVariant },
@@ -484,13 +491,13 @@ function DocumentTextVariants({
   const activeTab = activeVariant.id;
   const variantId=activeVariant.id,variantText=activeVariant.text,variantHtml=activeVariant.html;
   const copyPending=Boolean(["tables","formatted"].includes(variantId)
-    && (tablePending || (currentTableInfo?.tableStatus === "ready" && !tableContent && !visibleTableError)));
+    && (tablePending || (!tableReady && currentTableInfo?.tableStatus === "ready" && !tableContent && !visibleTableError)));
   const formattedAvailable=variants.some(v=>v.id==="formatted"&&!v.disabled&&!v.locked&&!v.linksOnly);
   useEffect(()=>{
     onVariantReady?.({id:variantId,text:variantText,html:variantHtml,formattedAvailable,pending:copyPending});
   },[variantId,variantText,variantHtml,formattedAvailable,copyPending,onVariantReady]);
   useEffect(() => {
-    if (tableDocumentUnavailable || !["tables", "formatted"].includes(activeTab) || !isAuthenticated || info?.tableStatus !== "ready"
+    if (tableDocumentUnavailable || tableReady || !["tables", "formatted"].includes(activeTab) || !isAuthenticated || info?.tableStatus !== "ready"
       || info?.tableContent?.blocks?.length
       || (tableResult.documentId === documentId && tableResult.info?.tableContent)) return undefined;
     let cancelled = false;
@@ -503,7 +510,7 @@ function DocumentTextVariants({
     });
     setTableLoadingDocumentId(documentId);
     return () => { cancelled = true; };
-  }, [activeTab, documentId, info?.tableStatus, info?.tableContent, isAuthenticated, tableApi, tableResult.documentId, tableResult.info?.tableContent, tableDocumentUnavailable]);
+  }, [activeTab, documentId, info?.tableStatus, info?.tableContent, isAuthenticated, tableApi, tableResult.documentId, tableResult.info?.tableContent, tableDocumentUnavailable, tableReady]);
   const readableText = activeVariant?.text || "";
   const showTextLinks = activeTab === "text" && hasLinks;
   const showLinks = showTextLinks || (activeVariant.formatted && hasLinks);
@@ -537,7 +544,7 @@ function DocumentTextVariants({
     && !["source", "improved", "tables", "formulas"].includes(activeVariant.id);
 
   const handleRestoreTables = useCallback(async function handleRestoreTables() {
-    if (tableDocumentUnavailable || tablePending || tableLocked || tableAttempts.disabled || tableRequestInFlight.current) return;
+    if (tableDocumentUnavailable || tableReady || tablePending || tableLocked || tableAttempts.disabled || tableRequestInFlight.current) return;
     tableRequestInFlight.current = true;
     setTableRequestError({ documentId, message: "" });
     setTablePendingDocumentId(documentId);
@@ -561,7 +568,7 @@ function DocumentTextVariants({
       tableRequestInFlight.current = false;
       setTablePendingDocumentId(null);
     }
-  }, [documentId, onTableReady, tableApi, tableAttempts.disabled, tableDocumentUnavailable, tableLocked, tablePending]);
+  }, [documentId, onTableReady, tableApi, tableAttempts.disabled, tableDocumentUnavailable, tableLocked, tablePending, tableReady]);
 
   useEffect(() => {
     if (!autoRestoreTables || !isAuthenticated || !info) return;
@@ -591,22 +598,22 @@ function DocumentTextVariants({
       <div className="document-page__text-tabs" role="tablist" aria-label="Варианты текста">
         {variants.map((variant) => (
           <button
-            className={`document-page__text-tab ${activeVariant.id === variant.id ? "document-page__text-tab--active" : ""} ${variant.tables && !variant.disabled && tableAttempts.failed ? "document-page__text-tab--failed" : ""}`}
+            className={`document-page__text-tab ${activeVariant.id === variant.id ? "document-page__text-tab--active" : ""} ${variant.tables && !variant.disabled && !tableReady && tableAttempts.failed ? "document-page__text-tab--failed" : ""}`}
             type="button"
             role="tab"
             aria-selected={activeVariant.id === variant.id}
             disabled={variant.disabled}
-            aria-label={variant.disabled ? undefined : variant.tables && tablePending ? "Таблицы — собираем" : variant.tables && !isAuthenticated ? "Таблицы — восстановить после входа" : variant.tables && variant.locked ? "Таблицы — нужен пакет обработок" : variant.tables && tableAttempts.failed ? "Таблицы — не получилось" : variant.tables && currentTableInfo?.tableStatus !== "ready"
+            aria-label={variant.disabled ? undefined : variant.tables && tablePending ? "Таблицы — собираем" : variant.tables && !isAuthenticated ? "Таблицы — восстановить после входа" : variant.tables && variant.locked ? "Таблицы — нужен пакет обработок" : variant.tables && !tableReady && tableAttempts.failed ? "Таблицы — не получилось" : variant.tables && !tableReady && currentTableInfo?.tableStatus !== "ready"
               ? "Таблицы не собраны. Собрать?" : undefined}
-            title={variant.disabled ? "Сначала повторите обработку документа." : variant.tables && tablePending ? "Собираем таблицу…" : variant.tables && !isAuthenticated ? "Войдите, чтобы восстановить таблицу" : variant.tables && variant.locked ? "Пополните пакет обработок" : variant.tables && tableAttempts.failed ? "Не получилось собрать таблицы" : variant.tables && currentTableInfo?.tableStatus !== "ready"
+            title={variant.disabled ? "Сначала повторите обработку документа." : variant.tables && tablePending ? "Собираем таблицу…" : variant.tables && !isAuthenticated ? "Войдите, чтобы восстановить таблицу" : variant.tables && variant.locked ? "Пополните пакет обработок" : variant.tables && !tableReady && tableAttempts.failed ? "Не получилось собрать таблицы" : variant.tables && !tableReady && currentTableInfo?.tableStatus !== "ready"
               ? "Таблицы не собраны. Собрать?" : undefined}
             key={variant.id}
             onClick={() => selectTab(variant.id)}
           >
             {variant.label}
             {variant.tables && tablePending && <span className="gallery__upload-spinner upload-status-spinner" aria-hidden="true" />}
-            {variant.tables && !variant.locked && !tablePending && !variant.disabled && tableAttempts.failed && <span className="document-page__table-failed" aria-hidden="true">!</span>}
-            {variant.tables && isAuthenticated && !tablePending && !variant.disabled && !tableAttempts.failed && currentTableInfo?.tableStatus !== "ready" && (
+            {variant.tables && !variant.locked && !tablePending && !variant.disabled && !tableReady && tableAttempts.failed && <span className="document-page__table-failed" aria-hidden="true">!</span>}
+            {variant.tables && isAuthenticated && !tablePending && !variant.disabled && !tableReady && !tableAttempts.failed && currentTableInfo?.tableStatus !== "ready" && (
               <span className="document-page__table-cue" aria-hidden="true">?</span>
             )}
             {variant.locked && !tablePending && !variant.disabled && <LockIcon />}
@@ -623,7 +630,7 @@ function DocumentTextVariants({
           {tablePending ? tableProgress : tableReady ? (
             <>
               <div className="document-page__text-body">
-                <FormattedContent content={tableContent} highlightedText="" />
+                <FormattedContent content={reviewedTables.content} highlightedText="" formulasByText={reviewedTables.rendered} />
                 <CopyButton
                   label="Скопировать таблицы в Word или Excel"
                   guideLabel="Копировать таблицы"
@@ -695,14 +702,14 @@ function DocumentTextVariants({
         </div>
       ) : activeVariant.formatted ? (
         <div className="document-page__formatted">
-          {tableReady && !formattedMerge.merged && !baseFormattedContent?.blocks.some((block) => block.type === "table") && (
+          {storedTableReady && !formattedMerge.merged && !baseFormattedContent?.blocks.some((block) => block.type === "table") && (
             <p className="document-page__table-message">{baseFormattedContent?.blocks.some((block) => block.type === "table_source")
               ? "Таблицы доступны во вкладке «Таблицы», но не появились в оформленном тексте. Попробуйте загрузить документ заново."
               : "Таблица не появилась в оформленном тексте? Загрузите документ заново."}</p>
           )}
           {formattedContent ? (
             <div className="document-page__text-body">
-              <FormattedContent content={formattedMerge.content} highlightedText={highlightedText}
+              <FormattedContent content={formulaMerge.displayContent} highlightedText={highlightedText}
                 formulasByText={formulaMerge.rendered} />
               <CopyButton
                 label="Скопировать оформленный текст"

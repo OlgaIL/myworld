@@ -604,7 +604,8 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
       ruledTable ? null : photo.code_review || reviewDocumentCodes(ocrLayout, sourceImage),
       photo.document_links || reviewDocumentLinks(ocrLayout, sourceImage)
     ]));
-    const formulas = !ruledTable && !codeReview?.codeOnly && ocrLayout && await startDocumentFormulas({ ...photo, storage_path: imagePath }, { layout: ocrLayout })
+    const formulas = !codeReview?.codeOnly && ocrLayout
+      && await startDocumentFormulas({ ...photo, storage_path: imagePath }, { layout: ocrLayout, excelTableOnly: Boolean(ruledTable) })
       .catch(() => { console.error("FORMULA_START_FAILED"); return null; });
     const numericResult = shortNumericResult(text);
     if (text.trim().length < 10 && !ruledTable && !numericResult && !codeReview && !formulas && !documentLinks) {
@@ -680,7 +681,7 @@ router.post("/api/photos/:id/process", requireAuthenticatedUser, withAccountOper
         cleanText: aiResult.cleanText,
         formattedContent: aiResult.formattedContent,
         hasTable: Boolean(ruledTable || aiResult.hasTable),
-        hasFormulas: !ruledTable && aiResult.hasFormulas,
+        hasFormulas: Boolean(formulas || !ruledTable && aiResult.hasFormulas),
         hasRecognitionErrors: aiResult.hasRecognitionErrors,
         corrections: aiResult.corrections,
         textQuality: aiResult.textQuality,

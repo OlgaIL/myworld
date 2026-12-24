@@ -29,6 +29,12 @@
   vertical-align: top;
 }
 
+.document-page__table-scroll table td.document-page__excel-formula-cell,
+.document-page__excel-formula-cell .document-page__inline-formula code {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
 .document-page__table-scroll th {
   background: #f3f6fa;
   font-weight: 700;

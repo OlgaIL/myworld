@@ -97,6 +97,31 @@ test("formatted tab is hidden only for an exact duplicate of plain paragraphs", 
       assert.match(html, /<code>=A1\+1<\/code>[\s\S]*Проверить по фото[\s\S]*class="document-page__result-notes"[\s\S]*Сверьте символы с фото/u);
       assert.match(html, /class="document-page__formula-card"[\s\S]*>1\.<\/span>[\s\S]*<code>=A1\+1<\/code>[\s\S]*title="Скопировать формулу"[\s\S]*class="document-page__formula-type">Excel/u);
     });
+    await t.test("Excel pairs returned as two lists become a ready table in both tabs", () => {
+      const conditions = ["Дата раньше сегодняшней", "Выделить каждую вторую строку"];
+      const items = [
+        { id: "1", type: "excel", condition: conditions[0], text: "=$C2<СЕГОДНЯ()", anchor: "=$С2<СЕГОДНЯ ()" },
+        { id: "2", type: "excel", condition: conditions[1], text: "=ОСТАТ(СТРОКА();2)=0", anchor: "=OCTAT(CTPOKA();2)=0" }
+      ];
+      const info = { ...base, hasTable: false, tableStatus: "not_started",
+        formattedContent: { blocks: [
+          { type: "list", items: conditions },
+          { type: "list", items: ["=$C2<СЕГОДНЯ()", "=ОСТАТ(СТРОКА(); 2)=0"] }
+        ] },
+        formulas: { status: "ready", items }
+      };
+      for (const initialTab of ["formatted", "tables"]) {
+        const html = renderToStaticMarkup(createElement(DocumentTextVariants, {
+          documentId: "excel-conditions", isAuthenticated: true, initialTab, onCopy: () => true, info
+        }));
+        const table = html.match(/<table[\s\S]*?<\/table>/u)?.[0] || "";
+        assert.match(table, /Дата раньше сегодняшней[\s\S]*=\$C2&lt;СЕГОДНЯ\(\)[\s\S]*Выделить каждую вторую строку[\s\S]*=ОСТАТ\(СТРОКА\(\);2\)=0/u,
+          `${initialTab}: ${table || html.replace(/<style[\s\S]*?<\/style>/gu, "").slice(0, 2500)}`);
+        assert.match(html, /role="tab"[^>]*>Таблицы<\/button>/u);
+        assert.equal((table.match(/class="document-page__excel-formula-cell"/gu) || []).length, 2);
+        assert.doesNotMatch(html, /Восстановить таблицы|Пополнить пакет|Таблицы — нужен пакет/u);
+      }
+    });
     await t.test("a whole program uses only the document copy control even when OCR divides it", () => {
       const first = { kind: "program", lines: [{ text: "def show(value):" }, { text: "\tprint(value)" }] };
       for (const codeReview of [{ codeOnly: true, blocks: [first] }, {

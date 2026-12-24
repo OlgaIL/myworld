@@ -13,6 +13,10 @@
   background: #eceff3;
 }
 
+.document-page__formula-condition {
+  margin: 0 0 6px;
+}
+
 .document-page__formula-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

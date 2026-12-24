@@ -15,6 +15,30 @@ test("uses the same formula in the screen and both full document clipboard forma
   assert.equal(input.blocks[0].text, `Формула Excel: ${original}`);
 });
 
+test("returns conditions and confirmed Excel expressions to rows in both clipboard formats", () => {
+  const conditions = ["Дата раньше сегодняшней", "Слово «срочно»"];
+  const originals = ["=$С2<СЕГОДНЯ()", '=ЕЧИСЛО(ПОИСК("срочно";$В2))'];
+  const confirmed = ["=$C2<СЕГОДНЯ()", '=ЕЧИСЛО(ПОИСК("срочно";$B2))'];
+  const formulas = conditions.map((condition, index) => ({
+    id: String(index + 1), type: "excel", condition, anchor: originals[index], text: confirmed[index]
+  }));
+  const content = { blocks: ["Примечание", ...conditions, ...originals, "Дополнительный текст"]
+    .map(text => ({ type: "paragraph", text })) };
+  const result = mergeFormattedFormulas(content, formulas);
+  assert.deepEqual(result.content.blocks[1], {
+    type: "table", headers: [], excelFormulaColumn: 1, rows: conditions.map((condition, index) => [condition, confirmed[index]])
+  });
+  assert.match(getFormattedText(result.content), /Дата раньше сегодняшней\t=\$C2<СЕГОДНЯ\(\)\nСлово «срочно»\t=ЕЧИСЛО/u);
+  assert.match(getFormattedHtml(result.content), /Дата раньше сегодняшней<\/td><td[^>]*>=\$C2&lt;СЕГОДНЯ\(\)<\/td>/u);
+  const html = getFormattedHtml(result.content);
+  assert.match(html, /<google-sheets-html-origin><table data-sheets-root="1"/u);
+  assert.match(html, /white-space:normal;[^>]*>Дата раньше сегодняшней<\/td>/u);
+  assert.match(html, /data-sheets-value="\{&quot;1&quot;:2,&quot;2&quot;:&quot;=\$C2&lt;СЕГОДНЯ\(\)&quot;\}"[^>]+white-space:nowrap/u);
+  assert.deepEqual(result.content.blocks.at(-1), content.blocks.at(-1));
+  const partial = mergeFormattedFormulas(content, [formulas[0], { ...formulas[1], uncertain: true }]);
+  assert.ok(!partial.content.blocks.some(block => block.type === "table"));
+});
+
 test("keeps ambiguous, overlapping and uncertain formulas out of the formatted copy", () => {
   const formula = { id: "1", anchor: "H2O", text: "H₂O" };
   const input = { blocks: [{ type: "list", items: ["1) H2O", "2) H2O"] },

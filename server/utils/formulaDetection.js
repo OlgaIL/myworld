@@ -1,5 +1,6 @@
 import { layoutWords, linesOf } from "./tableLayout.js";
 import { rotateFormulaBox, uprightFormulaLayout } from "./formulaOrientation.js";
+import { normalizeExcelCellReferences } from "./excelCellReferences.js";
 
 const cellReference = /\$?[A-Z]{1,3}\$?\d{1,7}\b/u;
 const relation = /[=≤≥≠≈<>]/u;
@@ -75,6 +76,42 @@ export function hasPrintedTrigonometry(text) {
   return relation.test(text) && printedTrig.test(text) && text.replace(trigFunction, "") !== text;
 }
 
+function isStrongExcelFormula(text) {
+  return /^=\s*[\p{L}_][\p{L}\d_.]*\s*\(/u.test(text)
+    || cellReference.test(normalizeExcelCellReferences(text));
+}
+
+function excelConditionRows(lines) {
+  const starts = lines.flatMap((line, index) => {
+    const position = line.words.findIndex((word, offset) => offset > 0 && word.text.startsWith("=")
+      && word.left - line.words[offset - 1].right >= line.height);
+    if (position < 0) return [];
+    const label = line.words.slice(0, position);
+    const formula = line.words.slice(position);
+    if (label.filter(word => /\p{L}{2,}/u.test(word.text)).length < 2
+      || !isStrongExcelFormula(formula.map(word => word.text).join(" "))) return [];
+    return [{ index, position, left: formula[0].left, labelLeft: label[0].left, height: line.height }];
+  });
+  const paired = new Map();
+  for (const row of starts) {
+    const aligned = starts.filter(other => Math.abs(row.left - other.left) <= row.height
+      && Math.abs(row.labelLeft - other.labelLeft) <= row.height);
+    if (aligned.length < 2) continue;
+    const label = lines[row.index].words.slice(0, row.position);
+    const next = aligned.find(other => other.index > row.index);
+    for (let index = row.index + 1; index < (next?.index ?? lines.length); index++) {
+      const line = lines[index];
+      if (line.y - lines[index - 1].y > row.height * 1.8 || line.words.some(word => word.right > row.left - row.height / 2)
+        || line.words[0].left < row.labelLeft - row.height || line.words[0].left > row.labelLeft + row.height) break;
+      label.push(...line.words);
+    }
+    const condition = label.map(word => word.text).join(" ").replace(/\s+([,.;:»)])/gu, "$1")
+      .replace(/([«(])\s+/gu, "$1");
+    paired.set(row.index, { position: row.position, condition });
+  }
+  return paired;
+}
+
 function classify(text, before, nearby) {
   if (/[→↔⇌⇒⇄=]|->/u.test(text) && isChemicalReaction(text)) return { type: "chemistry", confidence: "clear" };
   if (/^=\s*[+−-]?\d+(?:[.,]\d+)?[.;]?$/u.test(text) && hasPrintedTrigonometry(before)) {
@@ -82,7 +119,7 @@ function classify(text, before, nearby) {
   }
   if (/^=\s*(?:=|[+−-]?\d+(?:[.,]\d+)?[.;]?\s*$)/u.test(text)) return null;
   if (/^\s*=\s*\S/u.test(text)) {
-    const strong = cellReference.test(text) || /^\s*=\s*[\p{L}_][\p{L}\d_.]*\s*\(/u.test(text);
+    const strong = isStrongExcelFormula(text);
     return { type: "excel", confidence: strong ? "clear" : "suggested" };
   }
   const species = text.split(/\s+\+\s+|\s*(?:→|⇌|⇒|->|⇄)\s*/u).map(part => part.replace(/\s+/gu, ""));
@@ -173,18 +210,23 @@ export function detectFormulas(source, { includeExercises = false } = {}) {
   const chemicalPage = chemistryContext.test(layout.text || "");
   const words = layoutWords(layout.textAnnotations);
   const lines = linesOf(words);
+  const excelRows = excelConditionRows(lines);
   const candidates = [];
   let inExercise = false;
   for (const [index, line] of lines.entries()) {
     const lineText = line.words.map(word => word.text).join(" ");
     if (exerciseHeading.test(lineText)) inExercise = true;
     if (referenceHeading.test(lineText)) inExercise = false;
+    const excelRow = excelRows.get(index);
     const chunks = [[]];
-    for (const word of line.words) {
+    const ordinaryWords = excelRow ? line.words.slice(0, excelRow.position) : line.words;
+    for (const word of ordinaryWords) {
       const previous = chunks.at(-1).at(-1);
       if (previous && word.left - previous.right > Math.max(word.height, previous.height) * 2.4) chunks.push([]);
       chunks.at(-1).push(word);
     }
+    const excelWords = excelRow && line.words.slice(excelRow.position);
+    if (excelWords) chunks.push(excelWords);
     const ionChunks = line.words.flatMap((word, position) => {
       const ion = line.words[position + 1];
       if (!ionLabel.test(word.text) || !ion || !isNamedIon(ion.text)) return [];
@@ -217,6 +259,7 @@ export function detectFormulas(source, { includeExercises = false } = {}) {
       const verticalNeighbors = neighbors.some(word => word.y < top || word.y > bottom);
       let kind = namedIon ? { type: "chemistry", confidence: "clear" } : classify(text, before, verticalNeighbors);
       const colon = text.indexOf(":");
+      const condition = kind?.type === "excel" && chunk === excelWords ? excelRow.condition : null;
       if (!kind && colon >= 0 && !text.startsWith("=")) {
         const tail = text.slice(colon + 1).trim().replace(/[.;]$/u, "");
         if (tail !== text) {
@@ -225,15 +268,16 @@ export function detectFormulas(source, { includeExercises = false } = {}) {
         }
       }
       if (!kind) continue;
-      const horizontal = height * (kind.type === "excel" ? 8 : 1.5);
-      const vertical = height * (kind.type === "excel" ? 4 : 2.5);
+      const horizontal = height * (condition ? 0.6 : kind.type === "excel" ? 8 : 1.5);
+      const vertical = height * (condition ? 0.45 : kind.type === "excel" ? 4 : 2.5);
       const box = { left: Math.max(0, Math.floor(left - horizontal)), top: Math.max(0, Math.floor(top - vertical)),
         right: Math.min(layout.width, Math.ceil(right + horizontal)), bottom: Math.min(layout.height, Math.ceil(bottom + vertical)) };
       if (box.left >= box.right || box.top >= box.bottom) continue;
       const exercise = kind.type === "math" && (inExercise || unfinishedArithmetic.test(text))
         || inExercise && kind.type === "excel" && kind.confidence === "suggested";
-      candidates.push({ ocr: text, ...kind, exercise, box, left, right, y: line.y, height, lineIndex: index,
-        words: [...chunk, ...neighbors].slice(0, 40).map(({ text, left, top, right, bottom }) => ({ text, left, top, right, bottom })) });
+      candidates.push({ ocr: text, ...kind, ...(condition ? { condition } : {}), exercise, box, left, right, y: line.y, height, lineIndex: index,
+        words: (condition ? chunk : [...chunk, ...neighbors]).slice(0, 40)
+          .map(({ text, left, top, right, bottom }) => ({ text, left, top, right, bottom })) });
     }
   }
   const project = box => rotateFormulaBox(box, layout.width, layout.height, 360 - rotation);

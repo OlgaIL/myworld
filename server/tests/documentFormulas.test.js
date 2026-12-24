@@ -44,6 +44,47 @@ test("detects Excel, mathematics and chemistry without treating values or prose 
   assert.deepEqual(detectFormulas(artifact(["P6V - 900-", "52 мин."])), []);
 });
 
+test("keeps aligned Excel expressions paired with their wrapped conditions across a narrow gutter", async () => {
+  const rows = [
+    ["Выделить дату", "раньше сегодняшней", "=$С2<СЕГОДНЯ()"],
+    ["Выделить срочные", "задачи", '=ЕЧИСЛО(ПОИСК("срочно";$В2))'],
+    ["Выделить каждую", "вторую строку", "=ОСТАТ(СТРОКА();2)=0"]
+  ];
+  const at = (description, left, y, width = description.length * 8) => ({
+    description, boundingPoly: { vertices: [
+      { x: left, y }, { x: left + width, y }, { x: left + width, y: y + 20 }, { x: left, y: y + 20 }
+    ] }
+  });
+  const text = [...rows.map(row => row.slice(0, 2).join("\n")), ...rows.map(row => row[2])].join("\n");
+  const annotations = rows.flatMap(([label, continuation, expression], index) => {
+    const [first, ...rest] = label.split(" ");
+    const y = 30 + index * 75;
+    return [at(first, 20, y, 80), at(rest.join(" "), 107, y, 144), at(expression, 276, y),
+      at(continuation, 20, y + 24)];
+  });
+  const layout = buildGoogleOcrLayout({ fullTextAnnotation: { pages: [{ width: 900, height: 600 }] },
+    textAnnotations: [{ description: text }, ...annotations] }, image, text);
+  const detected = detectFormulas(layout);
+  assert.deepEqual(detected.map(({ condition, ocr, type, confidence }) => [condition, ocr, type, confidence]),
+    rows.map(([first, rest, expression]) => [`${first} ${rest}`, expression, "excel", "clear"]));
+  assert.ok(detected.every(item => item.box.left > 251 && item.words.length === 1));
+
+  const read = await recognizeFormulaFragments({ image, layout, candidates: detected,
+    complete: async () => answer([
+      { id: "1", type: "excel", text: "=$C2<СЕГОДНЯ()", uncertain: false },
+      { id: "3", type: "excel", text: rows[2][2], uncertain: false }
+    ]) });
+  assert.deepEqual(read.formulas.map(item => item.condition), ["Выделить дату раньше сегодняшней", "Выделить каждую вторую строку"]);
+  assert.deepEqual(read.diagnostic.omittedExcelIds, ["2"]);
+
+  const legacy = { id: "1", type: "excel", anchor: rows[2][2], text: rows[2][2], uncertain: false };
+  const saved = await readFormulaState({ id: 843, user_id: 1 }, { execute: async () => ({ rows: [{
+    formula_state: { status: "ready", items: [legacy] }, formula_layout: layout
+  }] }) });
+  assert.equal(saved.hasSuggested, true);
+  assert.deepEqual(saved.items, [{ ...legacy, id: "3", condition: "Выделить каждую вторую строку" }]);
+});
+
 test("keeps numbered exercises in their section and retains independent formulas on a mixed page", async () => {
   const layout = artifact(["Реши примеры.", "1. 35 + (17 − 2) =", "2. 100 − 27 =", "Справка:",
     "sin² x + cos² x = 1", "2H₂ + O₂ → 2H₂O", excel]);

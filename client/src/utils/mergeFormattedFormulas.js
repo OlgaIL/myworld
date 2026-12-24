@@ -1,6 +1,40 @@
 import { getFormattedList } from "./formattedText.js";
 import { chemicalCharacterSpellings } from "../../../shared/chemicalNotation.mjs";
 
+const compact = value => String(value || "").replace(/\s/gu, "");
+
+function restoreExcelConditionTable(content, formulas) {
+  const pairs = formulas.filter(formula => formula.type === "excel" && formula.condition && !formula.uncertain);
+  if (pairs.length < 2) return null;
+  const blocks = content?.blocks || [];
+  const entries = blocks.flatMap((block, index) => {
+    const list = block.type === "list" ? getFormattedList(block) : null;
+    const values = list && !list.ordered && list.items.length ? list.items
+      : [block.type === "paragraph" ? block.text : null];
+    return values.map(text => ({ index, text, key: compact(text) }));
+  });
+  const uniqueIndex = keys => {
+    const matches = entries.flatMap((entry, index) => entry.key && keys.includes(entry.key) ? [index] : []);
+    return matches.length === 1 ? matches[0] : -1;
+  };
+  const rows = pairs.map(formula => ({
+    condition: uniqueIndex([compact(formula.condition)]),
+    expression: uniqueIndex([compact(formula.anchor), compact(formula.text)])
+  }));
+  const occupied = rows.flatMap(({ condition, expression }) => [condition, expression]).sort((a, b) => a - b);
+  const first = occupied[0], last = occupied.at(-1);
+  if (first < 0 || !occupied.every((index, offset) => index === first + offset)) return null;
+  const start = entries[first].index, end = entries[last].index;
+  // Preserve the original list when any of its items lies outside the table.
+  if (entries[first - 1]?.index === start || entries[last + 1]?.index === end) return null;
+  return {
+    start,
+    end,
+    table: { type: "table", headers: [], excelFormulaColumn: 1, rows: rows.map(({ condition, expression }) =>
+      [entries[condition].text, entries[expression].text]) }
+  };
+}
+
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
@@ -48,31 +82,40 @@ function formulaEnd(text, end, formula) {
 }
 
 export function mergeFormattedFormulas(content, formulas) {
+  const excelTable = restoreExcelConditionTable(content, formulas);
+  if (excelTable) {
+    const { start, end, table } = excelTable;
+    content = { ...content, blocks: [...content.blocks.slice(0, start), table, ...content.blocks.slice(end + 1)] };
+  }
   const locations = [];
   const rendered = new Map();
-  const collect = value => {
-    const location = { text: String(value ?? ""), replacements: [] };
+  const collect = (value, row = null) => {
+    const location = { text: String(value ?? ""), row, replacements: [] };
     locations.push(location);
     return location;
   };
   const blocks = (content?.blocks || []).map(block => {
-    if (block.type === "table") return { ...block, headers: block.headers.map(collect),
-      rows: block.rows.map(row => row.map(collect)) };
+    if (block.type === "table") return { ...block, headers: block.headers.map(value => collect(value)),
+      rows: block.rows.map(row => row.map(value => collect(value, row))) };
     if (block.type === "list") {
       const { items, ordered, start } = getFormattedList(block);
-      return { ...block, ordered, start, items: items.map(collect) };
+      return { ...block, ordered, start, items: items.map(value => collect(value)) };
     }
     if (typeof block.text === "string") return { ...block, text: collect(block.text) };
     return block;
   });
   const changes = [];
   for (const formula of formulas) {
-    if (formula.uncertain || !formula.anchor && formula.type !== "chemistry") continue;
+    if (formula.uncertain || !formula.anchor && !["chemistry", "excel"].includes(formula.type)) continue;
     const boundary = formula.type === "math" && trailingOperator.test(formula.anchor) ? "" : "(?![\\p{L}\\p{N}_])";
     const matchAnchor = value => {
       if (!value) return [];
       const pattern = new RegExp(`(?<![\\p{L}\\p{N}_$])${value}${boundary}`, "gu");
-      return locations.flatMap(location => [...location.text.matchAll(pattern)].map(match => ({ location, match })));
+      return locations.flatMap(location => {
+        if (formula.type === "excel" && formula.condition && location.row
+          && !location.row.some(cell => compact(cell) === compact(formula.condition))) return [];
+        return [...location.text.matchAll(pattern)].map(match => ({ location, match }));
+      });
     };
     const multiline = formula.type === "chemistry" && reactionArrow.test(formula.anchor || formula.text);
     const exact = matchAnchor(anchorPattern(formula.anchor || "", { multiline }));
@@ -82,6 +125,8 @@ export function mergeFormattedFormulas(content, formulas) {
       if (!found.length) {
         found = matchAnchor(anchorPattern(formula.anchor || formula.text, { chemistry: true, multiline }));
       }
+    } else if (!found.length && formula.type === "excel") {
+      found = matchAnchor(anchorPattern(formula.text));
     } else if (!found.length && formula.type === "math" && formula.anchor.includes("√")) {
       found = matchAnchor(anchorPattern(formula.anchor, { relaxed: true }));
     }
@@ -113,10 +158,12 @@ export function mergeFormattedFormulas(content, formulas) {
     location.text = value + after;
   }
   const read = location => location.text;
-  return { rendered, inserted, content: !inserted.size ? content : { ...content, blocks: blocks.map(block => {
+  const merged = !inserted.size ? content : { ...content, blocks: blocks.map(block => {
     if (block.type === "table") return { ...block, headers: block.headers.map(read), rows: block.rows.map(row => row.map(read)) };
     if (block.type === "list") return { ...block, items: block.items.map(read) };
     if (block.text?.replacements) return { ...block, text: read(block.text) };
     return block;
-  }) } };
+  }) };
+  return { rendered, inserted, content: merged, displayContent: content,
+    ...(excelTable ? { excelTable: merged.blocks[excelTable.start] } : {}) };
 }

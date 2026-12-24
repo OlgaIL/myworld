@@ -804,7 +804,8 @@ router.post("/api/guest/upload", (req, res) => {
         ruledTable ? null : reviewDocumentCodes(ocrResult.layout, sourceImage), reviewDocumentLinks(ocrResult.layout, sourceImage)
       ]));
 
-      const formulas = !ruledTable && !codeReview?.codeOnly && ocrResult.layout && await startDocumentFormulas(guestDocument, { guest: true, layout: ocrResult.layout })
+      const formulas = !codeReview?.codeOnly && ocrResult.layout && await startDocumentFormulas(guestDocument,
+        { guest: true, layout: ocrResult.layout, excelTableOnly: Boolean(ruledTable) })
         .catch(() => { console.error("FORMULA_START_FAILED"); return null; });
       const numericResult = shortNumericResult(text);
       if (text.trim().length < 10 && !ruledTable && !numericResult && !codeReview && !formulas && !documentLinks) {
@@ -873,7 +874,7 @@ router.post("/api/guest/upload", (req, res) => {
         cleanText: aiResult.cleanText,
         formattedContent: aiResult.formattedContent,
         hasTable: Boolean(ruledTable || aiResult.hasTable),
-        hasFormulas: !ruledTable && aiResult.hasFormulas,
+        hasFormulas: Boolean(formulas || !ruledTable && aiResult.hasFormulas),
         hasRecognitionErrors: aiResult.hasRecognitionErrors,
         corrections: aiResult.corrections,
         textQuality: aiResult.textQuality,

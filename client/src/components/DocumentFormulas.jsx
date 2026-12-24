@@ -26,6 +26,7 @@ export default function DocumentFormulas({ result, entries, inserted, placementA
         const copyValue = formula.type === "math" && !formula.uncertain && formula.latex
           ? formula.latex : formula.text;
         return <li className="document-page__formula-card" key={formula.id}>
+          {formula.type === "excel" && formula.condition && <p className="document-page__formula-condition">{formula.condition}</p>}
           <div className="document-page__formula-row">
             <span className="document-page__formula-number" aria-hidden="true">{index + 1}.</span>
             <div className="document-page__formula-value"><FormulaValue formula={formula} /></div>
