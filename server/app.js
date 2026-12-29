@@ -174,7 +174,12 @@ export function createApp({
   app.use(processingHistoryRoutes);
   app.use(improvementRequestRoutes);
 
-  app.use(express.static(clientDistDirectory, { index: false }));
+  app.use(express.static(clientDistDirectory, {
+    index: false,
+    setHeaders(res, filename) {
+      if (filename.endsWith(".html")) res.setHeader("Cache-Control", "no-cache");
+    }
+  }));
 
   app.use((req, res) => {
     if (isServicePath(req.path)) {
@@ -188,6 +193,9 @@ export function createApp({
         : `${clientDistDirectory}/index.html`, "utf8");
       if (isPrivatePagePath(req.path)) {
         res.set("X-Robots-Tag", "noindex, nofollow");
+        res.set("Cache-Control", "private, no-cache");
+      } else {
+        res.set("Cache-Control", "no-cache");
       }
       return res.type("html").send(injectSeoHead(indexHtml, req.path));
     }

@@ -448,14 +448,15 @@ function DocumentTextVariants({
   const reviewedTables = storedTableReady
     ? mergeFormattedFormulas(tableContent, formulaEntries.filter(item => item.type === "excel"))
     : formulaMerge.excelTable ? { content: { blocks: [formulaMerge.excelTable] }, rendered: formulaMerge.rendered } : null;
-  const tableReady = !tableDocumentUnavailable && Boolean(reviewedTables);
+  const tableReady = isAuthenticated && !tableDocumentUnavailable && Boolean(reviewedTables);
+  const hasTable = info?.hasTable || (!isAuthenticated && formulaState?.hasExcelTable);
   const formattedContent = formulaMerge.content;
   const formattedText = getFormattedText(formattedContent);
   const hideFormatted = codeReview?.codeOnly || (!formulaMerge.inserted.size && isRedundantFormattedVariant({
     content: formattedContent, text: originalText, isAuthenticated, status: info?.status,
     formattedIsRedundant: originalText === (processedText || ocrText) && !improvedText.trim()
       && info?.formattedIsRedundant === true,
-    enrichmentPending, hasTable: info?.hasTable || currentTableInfo?.hasTable,
+    enrichmentPending, hasTable: hasTable || currentTableInfo?.hasTable,
     tableStatus: currentTableInfo?.tableStatus, tableContent
   }));
   const tableLocked = !isAuthenticated || (!tableReady && currentTableInfo?.tableStatus !== "ready"
@@ -469,7 +470,7 @@ function DocumentTextVariants({
     ...(!hideFormatted || hasLinks ? [{ id: "formatted", label: "Оформленный", text: hideFormatted ? textVariant : formattedText,
       formatted: true, linksOnly: hideFormatted, locked: !isAuthenticated && !hideFormatted,
       html: !hideFormatted && formattedContent ? getFormattedHtml(formattedContent) : undefined }] : []),
-    ...((info?.hasTable || tableReady) && ["processed", "recognized"].includes(info?.status) ? [{ id: "tables", label: "Таблицы",
+    ...((hasTable || tableReady) && ["processed", "recognized"].includes(info?.status) ? [{ id: "tables", label: "Таблицы",
       text: tableReady ? getFormattedText(reviewedTables.content) : "", tables: true, locked: tableLocked,
       disabled: tableDocumentUnavailable,
       html: tableReady ? getFormattedHtml(reviewedTables.content) : undefined }] : []),

@@ -97,6 +97,17 @@ test("formatted tab is hidden only for an exact duplicate of plain paragraphs", 
       assert.match(html, /<code>=A1\+1<\/code>[\s\S]*Проверить по фото[\s\S]*class="document-page__result-notes"[\s\S]*Сверьте символы с фото/u);
       assert.match(html, /class="document-page__formula-card"[\s\S]*>1\.<\/span>[\s\S]*<code>=A1\+1<\/code>[\s\S]*title="Скопировать формулу"[\s\S]*class="document-page__formula-type">Excel/u);
     });
+    await t.test("a guest sees the Excel table lock while only the coordinates are available", () => {
+      const render = formulas => renderToStaticMarkup(createElement(DocumentTextVariants, {
+        documentId: "guest-excel", isAuthenticated: false, initialTab: "tables", authProviders: [], onCopy: () => true,
+        info: { ...base, hasTable: false, formattedContent: null, formulas }
+      }));
+      const pending = { status: "processing", items: [] };
+      assert.doesNotMatch(render(pending), /Таблицы — восстановить после входа/u);
+      const html = render({ ...pending, hasExcelTable: true });
+      assert.match(html, /aria-label="Таблицы — восстановить после входа"[^>]*>Таблицы<svg/u);
+      assert.doesNotMatch(html, /Скопировать таблицы в Word или Excel/u);
+    });
     await t.test("Excel pairs returned as two lists become a ready table in both tabs", () => {
       const conditions = ["Дата раньше сегодняшней", "Выделить каждую вторую строку"];
       const items = [

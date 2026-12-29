@@ -41,6 +41,8 @@ function providerError(error) {
   return formulaError("provider", code);
 }
 
+const hasPairedExcelRows = (items = []) => items.filter(item => item.type === "excel" && item.condition).length >= 2;
+
 export function publicFormulaState(state, now = Date.now(), cleanText) {
   if (!state) return null;
   const interrupted = state.status === "processing" && now > state.leaseUntil;
@@ -52,6 +54,7 @@ export function publicFormulaState(state, now = Date.now(), cleanText) {
     return { ...reviewed, text: toFormulaText(reviewed.text, "math") };
   });
   return { status: interrupted ? "error" : state.status, items,
+    ...(state.hasExcelTable || hasPairedExcelRows(items) ? { hasExcelTable: true } : {}),
     hasSuggested: state.hasSuggested === true, canRetry: (state.attempts || 0) < attemptLimit };
 }
 
@@ -332,10 +335,11 @@ export async function readFormulaState(record, { guest = false, execute = query 
   const standalone = detected.filter(item => !item.exercise);
   if (!standalone.length && (exercises.length || state.status === "suggested" && !state.items?.length)) return null;
   const known = knownForExcelRows(state.items || [], standalone);
+  const hasExcelTable = hasPairedExcelRows(standalone);
   const missingExcelRows = state.status === "ready" && standalone.some(row => row.type === "excel" && row.condition
     && !known.some(item => item.id === row.id && item.type === "excel"));
   const hasSuggested = state.hasSuggested || missingExcelRows;
-  if (!exercises.length) return publicFormulaState({ ...state, items: known, hasSuggested }, Date.now(), row.clean_text);
+  if (!exercises.length) return publicFormulaState({ ...state, items: known, hasSuggested, hasExcelTable }, Date.now(), row.clean_text);
   const items = known.filter(item => {
     const sameType = candidate => item.type === candidate.type;
     if (!exercises.some(sameType)) return true;
@@ -343,7 +347,7 @@ export async function readFormulaState(record, { guest = false, execute = query 
     const anchor = formulaAnchorKey(item.anchor);
     return !exercises.some(candidate => sameType(candidate) && formulaAnchorKey(candidate.ocr) === anchor);
   });
-  return publicFormulaState({ ...state, items, hasSuggested }, Date.now(), row.clean_text);
+  return publicFormulaState({ ...state, items, hasSuggested, hasExcelTable }, Date.now(), row.clean_text);
 }
 
 export async function withDocumentFormulas(record, options) {

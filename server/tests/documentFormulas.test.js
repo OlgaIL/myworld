@@ -82,7 +82,17 @@ test("keeps aligned Excel expressions paired with their wrapped conditions acros
     formula_state: { status: "ready", items: [legacy] }, formula_layout: layout
   }] }) });
   assert.equal(saved.hasSuggested, true);
+  assert.equal(saved.hasExcelTable, true);
   assert.deepEqual(saved.items, [{ ...legacy, id: "3", condition: "Выделить каждую вторую строку" }]);
+
+  const pending = await readFormulaState({ id: 312, guest_session_id: 1 }, { guest: true,
+    execute: async (_sql, params) => {
+      assert.deepEqual(params, [312, 1]);
+      return { rows: [{ formula_state: { status: "processing", leaseUntil: Date.now() + 1000 }, formula_layout: layout }] };
+    }
+  });
+  assert.equal(pending.hasExcelTable, true);
+  assert.deepEqual(pending.items, []);
 });
 
 test("keeps numbered exercises in their section and retains independent formulas on a mixed page", async () => {

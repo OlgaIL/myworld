@@ -216,3 +216,43 @@ test("returns real HTML and JSON 404 responses", async () => {
   assert.match(apiResponse.headers.get("content-type"), /^application\/json\b/);
   assert.deepEqual(await apiResponse.json(), { error: "NOT_FOUND" });
 });
+
+test("revalidates cached HTML and serves the new build on the same document URL", async () => {
+  const documentUrl = `${baseUrl}/documents/example`;
+  const first = await fetch(documentUrl);
+  const etag = first.headers.get("etag");
+  const original = await first.text();
+  assert.ok(etag);
+  assert.equal(first.headers.get("cache-control"), "private, no-cache");
+  for (const pathname of ["/", "/index.html"]) {
+    const response = await fetch(`${baseUrl}${pathname}`, { method: "HEAD" });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-cache");
+  }
+
+  const revalidate = () => new Promise((resolve, reject) => {
+    http.get(documentUrl, { headers: { "If-None-Match": etag } }, response => {
+      let body = "";
+      response.setEncoding("utf8");
+      response.on("data", chunk => { body += chunk; });
+      response.once("error", reject);
+      response.once("end", () => resolve({ status: response.statusCode, body, etag: response.headers.etag }));
+    }).once("error", reject);
+  });
+  assert.equal((await revalidate()).status, 304);
+
+  const indexPath = path.join(fixtureDir, "index.html");
+  const previous = fs.readFileSync(indexPath, "utf8");
+  const oldEntry = original.match(/<script[^>]+src="([^"]+)"/u)?.[1];
+  const newEntry = "/assets/index-release-b.js";
+  assert.ok(oldEntry);
+  try {
+    fs.writeFileSync(indexPath, previous.replace(oldEntry, newEntry));
+    const updated = await revalidate();
+    assert.equal(updated.status, 200);
+    assert.notEqual(updated.etag, etag);
+    assert.ok(updated.body.includes(`src="${newEntry}"`));
+  } finally {
+    fs.writeFileSync(indexPath, previous);
+  }
+});
